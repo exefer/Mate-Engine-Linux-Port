@@ -45,6 +45,11 @@ public class GtkX11Helper
         Debug.LogError("Cannot SetParent for window.");
     }
 
+    public static void InitWithoutParent()
+    {
+        Instance ??= new GtkX11Helper { DummyParent = new Gtk.Window("") };
+    }
+
     private static Window ForeignNewForDisplay(IntPtr x11WindowXid)
     {
         if (x11WindowXid == IntPtr.Zero)

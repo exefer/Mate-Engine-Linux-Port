@@ -55,7 +55,7 @@ public class SettingsMenuPosition : MonoBehaviour
 
     void Update()
     {
-        if (WindowManager.Instance == null || WindowManager.Instance.Display == IntPtr.Zero) return;
+        if (WindowManager.Instance == null || !WindowManager.Instance.IsReady) return;
 
         monitorTimer += Time.unscaledDeltaTime;
         if (monitorTimer >= Mathf.Max(0.1f, monitorRefreshInterval))

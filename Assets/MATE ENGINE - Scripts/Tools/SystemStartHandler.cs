@@ -132,7 +132,7 @@ public class SystemStartHandler : MonoBehaviour
 $@"[Desktop Entry]
 Type=Application
 Name={appName}
-Exec=bash {execPath}
+Exec=bash {execPath}{(Environment.GetEnvironmentVariable("MATE_LAYER_SHELL") == "1" ? " --layer-shell" : "")}
 Hidden=false
 NoDisplay=false
 Terminal=true

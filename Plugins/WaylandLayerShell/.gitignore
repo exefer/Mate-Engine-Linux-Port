@@ -1,0 +1,6 @@
+libmatelayer.so
+wlr-layer-shell-client.h
+wlr-layer-shell.c
+xdg-shell.c
+relative-pointer-client.h
+relative-pointer.c

@@ -67,6 +67,11 @@ public static class EarlyEnvSet
         {
             throw new Exception("Gtk initialization failed.");
         }
+        if (Environment.GetEnvironmentVariable("MATE_LAYER_SHELL") == "1")
+        {
+            GtkX11Helper.InitWithoutParent();   // dialogs are ordinary Wayland windows
+            return;
+        }
         var display = XOpenDisplay(null);
         if (display == IntPtr.Zero)
         {

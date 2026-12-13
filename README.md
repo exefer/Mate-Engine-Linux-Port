@@ -62,6 +62,18 @@ Yeah, it takes a bit to load everything, that’s expected.
 
 Run `build.sh` script under project root in a terminal, then wait until command exits. This way of building is only used to debug & build quickly, and you may see some abnormal behaviours in builds.
 
+### Native Wayland mode (experimental)
+Run `mateengine --layer-shell` (or set `MATE_LAYER_SHELL=1`) to draw the avatar on a `wlr-layer-shell` surface instead of going through XWayland. It needs a compositor with that protocol, such as niri, Sway or Hyprland. GNOME does not support it. It also needs `libwayland-client` 1.20 or newer. Building from source additionally needs `gcc`, `make`, `libwayland-dev` (with `wayland-scanner`) and `wayland-protocols`.
+
+It uses Unity's experimental `-force-wayland` player mode. Limitations:
+- No window sitting, dock sitting or ambient screen colors: Wayland does not expose other windows or the screen to clients.
+- The avatar stays on one monitor. Choose it with `MATE_LAYER_OUTPUT=DP-1`.
+- "Always on top" off puts the avatar *behind* normal windows, because layer-shell has no level between them.
+- Outside Hyprland, the cursor position is only known while it is over the avatar, so eye tracking stops following elsewhere.
+- Fractional display scaling is not handled.
+
+Remove the flag to return to the default X11/XWayland mode. Implementation and tests are in `Plugins/WaylandLayerShell`. To run the tests, use `make test` in that folder from inside a Wayland session. They also need `niri` and `wayland-info`.
+
 ### Ported Features & Highlights
 - Model visuals, alarm, screensaver, Chibi mode (they always work, any external libraries are not required for them)
 - Transparent background with cutoff

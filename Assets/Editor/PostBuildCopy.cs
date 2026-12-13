@@ -27,6 +27,8 @@ public abstract class PostBuildCopy
                 Debug.LogError("Looks like you forgot to put a extra but important script to launch the game!");
             }
             
+            BuildLayerShellLibrary(buildDir);
+
             scriptDestination = Path.Combine(buildDir, "..", "install.sh");
             
             if (File.Exists(installerScript))
@@ -39,5 +41,26 @@ public abstract class PostBuildCopy
                 Debug.LogError("Looks like you forgot to put a extra but important script to install the game!");
             }
         }
+    }
+
+    // Optional: without it the build still runs, just without layer-shell mode.
+    private static void BuildLayerShellLibrary(string buildDir)
+    {
+        string source = Path.Combine(Directory.GetCurrentDirectory(), "Plugins", "WaylandLayerShell");
+        try
+        {
+            using var make = System.Diagnostics.Process.Start("make", $"-C \"{source}\"");
+            make.WaitForExit();
+            if (make.ExitCode == 0)
+            {
+                File.Copy(Path.Combine(source, "libmatelayer.so"), Path.Combine(buildDir, "libmatelayer.so"), true);
+                return;
+            }
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning(e.Message);
+        }
+        Debug.LogWarning("libmatelayer.so was not built; Wayland layer-shell mode will be unavailable.");
     }
 }

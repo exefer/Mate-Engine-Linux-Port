@@ -154,6 +154,30 @@ public class LaunchMateEngineInstances : MonoBehaviour
                 WorkingDirectory = Path.GetDirectoryName(exePath)
             };
 
+            // The layer-shell shim clears LD_PRELOAD; restore it for child avatars.
+            bool layerShell = Application.platform == RuntimePlatform.LinuxPlayer &&
+                              Environment.GetEnvironmentVariable("MATE_LAYER_SHELL") == "1" &&
+                              WindowManager.Instance != null && WindowManager.Instance.IsWaylandLayer;
+            if (layerShell)
+            {
+                startInfo.EnvironmentVariables["MATE_LAYER_SHELL"] = "1";
+                startInfo.EnvironmentVariables["GDK_BACKEND"] = "wayland";
+
+                bool isScript = exePath.EndsWith(".sh", StringComparison.OrdinalIgnoreCase);
+                if (!isScript)
+                {
+                    string shim = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "libmatelayer.so"));
+                    if (File.Exists(shim))
+                    {
+                        string existing = Environment.GetEnvironmentVariable("LD_PRELOAD");
+                        startInfo.EnvironmentVariables["LD_PRELOAD"] =
+                            string.IsNullOrEmpty(existing) ? shim : shim + ":" + existing;
+                        args += " -force-wayland";
+                        startInfo.Arguments = args;
+                    }
+                }
+            }
+
             var p = Process.Start(startInfo);
             if (p != null)
             {

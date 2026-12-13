@@ -56,6 +56,8 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public IntPtr Display => _display;
 
+    public bool IsReady => _wayland != null || _display != IntPtr.Zero;
+
     public IntPtr RootWindow => _rootWindow;
 
     public IntPtr UnityWindow => _unityWindow;
@@ -139,6 +141,7 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     }
 
     IWindowManagerImplementation _windowManagerImplementation = null;
+    private WaylandLayerManager _wayland;
 
     private Vector2 _lastPos;
 
@@ -146,7 +149,7 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     {
         if (_mouseOver)
             UpdateCursorState();
-        if (_isDragging)
+        if (_isDragging && _wayland == null)   // layer-shell drags are handled natively
         {
             var currentMousePos = GetMousePosition();
             var delta = currentMousePos - _initialMousePos;
@@ -159,6 +162,12 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     private void Awake()
     {
+        _wayland = WaylandLayerManager.TryCreate();
+        if (_wayland != null)
+        {
+            InitWayland();
+            return;
+        }
         Init();
         CheckSingleInstanceForNoNetWmPidSupportCompositors();
         var pid = Process.GetCurrentProcess().Id;
@@ -182,6 +191,21 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
         ShowError($"No matching windows found for PID {pid}.");
     }
     
+    private void InitWayland()
+    {
+        // No X display in this mode: _display stays zero, so X11-only paths are skipped.
+        Instance = this;
+        _windowManagerImplementation = _wayland;
+        _currentSessionType = SessionTypes.Wayland;
+        _currentDesktopEnv = DesktopEnvironments.OtherWayland;
+        _unityWindow = (IntPtr)1;   // placeholder handle for "our window"
+        QueryMonitors();
+        _wayland.CenterOnScreen();
+        if (transparentInputEnabled && !SaveLoadHandler.Instance.safeMode)
+            StartCoroutine(_wayland.UpdateInputRegion());
+        Debug.Log("WindowManager running on wlr-layer-shell.");
+    }
+
     private void CheckSingleInstanceForNoNetWmPidSupportCompositors()
     {
         var allWindows = GetAllWindows();
@@ -574,6 +598,11 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public void SetWindowPosition(Vector2Int position)
     {
+        if (_wayland != null)
+        {
+            _wayland.SetWindowPosition(position);
+            return;
+        }
         if (SaveLoadHandler.Instance.data.useLegacyMoveResizeCalls)
         { 
             SetWindowPositionLegacy(position);
@@ -803,6 +832,11 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public void SetWindowSize(Vector2Int size)
     {
+        if (_wayland != null)
+        {
+            _wayland.SetWindowSize(size);
+            return;
+        }
         if (SaveLoadHandler.Instance.data.useLegacyMoveResizeCalls)
         {
             SetWindowSizeLegacy(size);
@@ -909,6 +943,7 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public bool GetMouseButton(KeyCode button) // 0=left, 1=right, 2=middle
     {
+        if (_wayland != null) return _wayland.GetMouseButton(button);
         if (_display == IntPtr.Zero) return false;
             
         IntPtr rootReturn = IntPtr.Zero, childReturn = IntPtr.Zero;
@@ -932,7 +967,7 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public bool IsAnyKeyDown()
     {
-        if (SaveLoadHandler.Instance.safeMode)
+        if (SaveLoadHandler.Instance.safeMode || _wayland != null)
         {
             return Input.anyKeyDown;
         }
@@ -1319,6 +1354,7 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public void SetOverrideRedirect(bool value)
     {
+        if (_display == IntPtr.Zero) return;
         XSetWindowAttributes attrs = new()
         {
             override_redirect = value
