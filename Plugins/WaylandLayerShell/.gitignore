@@ -1,4 +1,5 @@
 libmatelayer.so
+libmateswapchain.so
 wlr-layer-shell-client.h
 wlr-layer-shell.c
 xdg-shell.c

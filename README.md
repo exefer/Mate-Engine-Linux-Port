@@ -63,7 +63,7 @@ Yeah, it takes a bit to load everything, that’s expected.
 Run `build.sh` script under project root in a terminal, then wait until command exits. This way of building is only used to debug & build quickly, and you may see some abnormal behaviours in builds.
 
 ### Native Wayland mode (experimental)
-Run `mateengine --layer-shell` (or set `MATE_LAYER_SHELL=1`) to draw the avatar on a `wlr-layer-shell` surface instead of going through XWayland. It needs a compositor with that protocol, such as niri, Sway or Hyprland. GNOME does not support it. It also needs `libwayland-client` 1.20 or newer. Building from source additionally needs `gcc`, `make`, `libwayland-dev` (with `wayland-scanner`) and `wayland-protocols`.
+Run `mateengine --layer-shell` (or set `MATE_LAYER_SHELL=1`) to draw the avatar on a `wlr-layer-shell` surface instead of going through XWayland. It needs a compositor with that protocol, such as niri, Sway or Hyprland. GNOME does not support it. It also needs `libwayland-client` 1.20 or newer. Building from source additionally needs `gcc`, `make`, `libwayland-dev` (with `wayland-scanner`), `wayland-protocols` and `libvulkan-dev`.
 
 It uses Unity's experimental `-force-wayland` player mode. Limitations:
 - No window sitting, dock sitting or ambient screen colors: Wayland does not expose other windows or the screen to clients.

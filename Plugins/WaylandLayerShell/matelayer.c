@@ -471,6 +471,10 @@ EXPORT void *dlopen(const char *file, int mode)
 {
     if (file && !strcmp(file, "libwayland-client.so.0"))
         file = sibling("libmatelayer.so");
+    /* Unity asks the Vulkan loader for an opaque window; the shim makes the
+     * swapchain alpha-capable so the layer surface can be transparent. */
+    else if (file && !strcmp(file, "libvulkan.so.1"))
+        file = sibling("libmateswapchain.so");
     return ml_real_dlopen(file, mode);   /* tail call keeps the caller's RUNPATH */
 }
 

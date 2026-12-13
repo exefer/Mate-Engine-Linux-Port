@@ -10,8 +10,8 @@ fi
 if [[ $MATE_LAYER_SHELL == 1 ]]; then
   if [[ -z $WAYLAND_DISPLAY || $XDG_CURRENT_DESKTOP == *GNOME* ]]; then
     echo "Layer-shell mode needs a Wayland compositor with wlr-layer-shell (not GNOME). Using X11."
-  elif [[ ! -f "$here/libmatelayer.so" ]]; then
-    echo "libmatelayer.so is missing. Using X11."
+  elif [[ ! -f "$here/libmatelayer.so" || ! -f "$here/libmateswapchain.so" ]]; then
+    echo "libmatelayer.so / libmateswapchain.so are missing. Using X11."
   else
     export MATE_LAYER_SHELL=1 GDK_BACKEND=wayland
     LD_PRELOAD="$here/libmatelayer.so${LD_PRELOAD:+:$LD_PRELOAD}" \

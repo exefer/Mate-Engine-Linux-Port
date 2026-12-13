@@ -1,12 +1,13 @@
 CC ?= gcc
 CFLAGS ?= -O2 -g
 OUT = libmatelayer.so
+SWAPCHAIN = libmateswapchain.so
 XML = wlr-layer-shell-unstable-v1.xml
 PROTOCOLS = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 XDG_XML = $(PROTOCOLS)/stable/xdg-shell/xdg-shell.xml
 REL_XML = $(PROTOCOLS)/unstable/relative-pointer/relative-pointer-unstable-v1.xml
 
-all: $(OUT)
+all: $(OUT) $(SWAPCHAIN)
 
 wlr-layer-shell-client.h: $(XML)
 	wayland-scanner client-header $< $@
@@ -24,8 +25,12 @@ $(OUT): matelayer.c matelayer.h wlr-layer-shell-client.h wlr-layer-shell.c xdg-s
 	$(CC) $(CFLAGS) -fPIC -shared -fvisibility=hidden -foptimize-sibling-calls -Wall \
 		-Wl,-soname,$(OUT) -o $@ matelayer.c wlr-layer-shell.c xdg-shell.c relative-pointer.c -lwayland-client -ldl
 
+$(SWAPCHAIN): vkswapchain.c
+	$(CC) $(CFLAGS) -fPIC -shared -fvisibility=hidden -Wall \
+		-Wl,-soname,$(SWAPCHAIN) -o $@ vkswapchain.c -ldl -lvulkan
+
 clean:
-	rm -f $(OUT) wlr-layer-shell-client.h wlr-layer-shell.c xdg-shell.c relative-pointer-client.h relative-pointer.c
+	rm -f $(OUT) $(SWAPCHAIN) wlr-layer-shell-client.h wlr-layer-shell.c xdg-shell.c relative-pointer-client.h relative-pointer.c
 
 test:
 	./test/run.sh

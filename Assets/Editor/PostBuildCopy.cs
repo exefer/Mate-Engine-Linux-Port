@@ -54,6 +54,7 @@ public abstract class PostBuildCopy
             if (make.ExitCode == 0)
             {
                 File.Copy(Path.Combine(source, "libmatelayer.so"), Path.Combine(buildDir, "libmatelayer.so"), true);
+                File.Copy(Path.Combine(source, "libmateswapchain.so"), Path.Combine(buildDir, "libmateswapchain.so"), true);
                 return;
             }
         }
