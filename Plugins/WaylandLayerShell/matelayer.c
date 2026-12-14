@@ -72,6 +72,7 @@ static struct {
     struct wl_surface *dummy;
     struct zwlr_layer_surface_v1 *layer;
     struct output *output;
+    int kb_raised;                       /* keyboard was switched on after the first configure */
     int need_layer;                      /* layer lost its output; rebuild on the next commit */
 
     struct wl_proxy *xdg_surface, *xdg_toplevel;
@@ -370,6 +371,14 @@ static void layer_configure(void *d, struct zwlr_layer_surface_v1 *ls, uint32_t 
                             uint32_t w, uint32_t h)
 {
     zwlr_layer_surface_v1_ack_configure(ls, serial);
+    /* New layer surfaces are unfocusable when they map (on-demand would take
+     * the keyboard right away). Ask for it once the surface is on screen. */
+    if (!S.kb_raised) {
+        S.kb_raised = 1;
+        if (zwlr_layer_surface_v1_get_version(ls) >= 4)
+            zwlr_layer_surface_v1_set_keyboard_interactivity(ls,
+                    ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
+    }
     /* 0x0 lets Unity keep the size it chose. */
     struct wl_array states;
     wl_array_init(&states);
@@ -408,7 +417,8 @@ static void create_layer(void)
     zwlr_layer_surface_v1_set_size(S.layer, S.w, S.h);
     if (zwlr_layer_surface_v1_get_version(S.layer) >= 4)
         zwlr_layer_surface_v1_set_keyboard_interactivity(S.layer,
-                ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
+                ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+    S.kb_raised = 0;
     apply_margin();
     LOG("layer surface created on %s", S.output ? S.output->name : "(compositor's choice)");
 }
@@ -417,6 +427,7 @@ static void destroy_layer(void)
 {
     if (S.layer) zwlr_layer_surface_v1_destroy(S.layer);
     S.layer = NULL;
+    S.kb_raised = 0;
     S.over = 0; S.dragging = 0;
 }
 
