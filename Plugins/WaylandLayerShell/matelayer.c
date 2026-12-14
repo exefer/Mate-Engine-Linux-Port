@@ -69,6 +69,7 @@ static struct {
     struct wl_surface *dummy;
     struct zwlr_layer_surface_v1 *layer;
     struct output *output;
+    int need_layer;                      /* layer lost its output; rebuild on the next commit */
 
     struct wl_proxy *xdg_surface, *xdg_toplevel;
     const struct xdg_surface_events *xs_events;
@@ -261,10 +262,45 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
         output_attach_xdg(o);
     }
 }
+
+/* A monitor went away: drop its objects, keep the array dense (the listener
+ * data and the current-output pointer move with it) and rebuild the layer on
+ * another output if the surface was on this one. */
+static void output_remove(int index)
+{
+    struct output *o = &S.outputs[index];
+    struct output *cur = S.output;
+    int was_current = cur == o;
+
+    if (o->xdg) { zxdg_output_v1_destroy(o->xdg); o->xdg = NULL; }
+    if (o->wl) {
+        if (wl_output_get_version(o->wl) >= WL_OUTPUT_RELEASE_SINCE_VERSION)
+            wl_output_release(o->wl);
+        else
+            wl_output_destroy(o->wl);
+        o->wl = NULL;
+    }
+    for (int i = index; i < S.n_outputs - 1; i++) {
+        S.outputs[i] = S.outputs[i + 1];
+        if (S.outputs[i].wl) wl_output_set_user_data(S.outputs[i].wl, &S.outputs[i]);
+        if (S.outputs[i].xdg) zxdg_output_v1_set_user_data(S.outputs[i].xdg, &S.outputs[i]);
+    }
+    S.n_outputs--;
+    memset(&S.outputs[S.n_outputs], 0, sizeof S.outputs[0]);
+
+    if (was_current) S.output = NULL;
+    else if (cur > o) S.output = cur - 1;
+    else S.output = cur;
+
+    /* Do not talk to the compositor from inside a registry event; the next
+     * surface commit rebuilds the layer. */
+    if (was_current) S.need_layer = 1;
+}
+
 static void reg_remove(void *d, struct wl_registry *r, uint32_t name)
 {
     for (int i = 0; i < S.n_outputs; i++)
-        if (S.outputs[i].global == name) S.outputs[i].w = S.outputs[i].h = 0;
+        if (S.outputs[i].global == name) { output_remove(i); return; }
 }
 static const struct wl_registry_listener registry_listener = { reg_global, reg_remove };
 
@@ -311,7 +347,12 @@ static void layer_configure(void *d, struct zwlr_layer_surface_v1 *ls, uint32_t 
 }
 static void layer_closed(void *d, struct zwlr_layer_surface_v1 *ls)
 {
-    if (S.tl_events) S.tl_events->close(S.tl_data, S.xdg_toplevel);
+    /* The compositor gave up on the surface (its output went away). Do not
+     * close Unity's window; a new layer surface is created before the next
+     * commit, on one of the outputs that are left. */
+    zwlr_layer_surface_v1_destroy(ls);
+    if (S.layer == ls) { S.layer = NULL; S.need_layer = 1; }
+    LOG("layer surface closed by the compositor");
 }
 static const struct zwlr_layer_surface_v1_listener layer_listener = { layer_configure, layer_closed };
 
@@ -320,6 +361,7 @@ static uint32_t layer_for(int topmost)
 
 static void create_layer(void)
 {
+    if (!S.surface || !S.shell) return;
     const char *want = getenv("MATE_LAYER_OUTPUT");
     S.output = S.n_outputs ? &S.outputs[0] : NULL;
     for (int i = 0; want && i < S.n_outputs; i++)
@@ -427,6 +469,12 @@ static struct wl_proxy *marshal(void *caller, struct wl_proxy *p, uint32_t op,
             break;
         }
     } else if (S.surface && p == (struct wl_proxy *)S.surface) {
+        if (op == WL_SURFACE_COMMIT && S.need_layer && !S.layer) {
+            /* The old layer surface is gone with its output; give the same
+             * wl_surface a new role before Unity commits, so it maps again. */
+            S.need_layer = 0;
+            create_layer();
+        }
         if (from_unity(caller)) {
             if (op == WL_SURFACE_SET_INPUT_REGION) return NULL;   /* ours to manage */
             if (op == WL_SURFACE_SET_OPAQUE_REGION) a[0].o = NULL; /* stay transparent */
