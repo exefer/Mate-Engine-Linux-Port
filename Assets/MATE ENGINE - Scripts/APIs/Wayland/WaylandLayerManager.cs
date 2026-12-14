@@ -57,7 +57,12 @@ public class WaylandLayerManager : IWindowManagerImplementation
     public bool IsDragging
     {
         get => _dragging;
-        set { _dragging = value; ml_set_dragging(value ? 1 : 0); }
+        set
+        {
+            _dragging = value;
+            ml_set_dragging(value ? 1 : 0);
+            if (!value) _nextInputUpdate = 0f;   // refresh the region right after a drag
+        }
     }
 
     public void SetCursor(int shape) => ml_set_cursor(shape);
@@ -163,61 +168,164 @@ public class WaylandLayerManager : IWindowManagerImplementation
 
     public void SetTopmost(bool topmost) => ml_set_topmost(topmost ? 1 : 0);
 
+    private const int InputAlphaThreshold = 10;      // 0..255
+    private const float InputIdleInterval = 0.05f;   // 20 Hz away from the avatar
+    private const float InputHoverInterval = 1f / 30f;
+
+    private RenderTexture _inputFull, _inputSmall;
+    private int _inputScale;
+    private float _nextInputUpdate;
+    private int[] _lastInputRects = Array.Empty<int>();
+    private int _lastInputLength;
+    private Vector2Int _lastInputSurface;
+
     /// <summary>
     /// Keeps transparent pixels click-through by reading back the rendered alpha at reduced
-    /// resolution and turning opaque runs into the surface's input region.
+    /// resolution and turning opaque runs into the surface's input region. Runs are merged into
+    /// vertical bands, and the region is only sent when it actually changed.
     /// </summary>
     public IEnumerator UpdateInputRegion()
     {
-        const int scale = 4;
         var endOfFrame = new WaitForEndOfFrame();
-        RenderTexture full = null, small = null;
         var rects = new List<int>();
-        float next = 0f;
 
         while (true)
         {
             yield return endOfFrame;
-            if (_dragging || Time.unscaledTime < next) continue;
-            next = Time.unscaledTime + 0.1f;
+            if (_dragging || Time.unscaledTime < _nextInputUpdate) continue;
+
+            // The compositor asks for the region before the pointer arrives, so it has to stay
+            // fresh while idle too; hovering just makes it react faster.
+            bool hover = ml_get_pointer(out _, out _) != 0;
+            _nextInputUpdate = Time.unscaledTime + (hover ? InputHoverInterval : InputIdleInterval);
 
             int w = Screen.width, h = Screen.height;
-            if (w < scale || h < scale) continue;
-            if (full == null || full.width != w || full.height != h)
+            if (w < 2 || h < 2) continue;
+
+            int scale = InputScale(w, h);
+            if (_inputFull == null || _inputFull.width != w || _inputFull.height != h || _inputScale != scale)
             {
-                if (full != null) { full.Release(); small.Release(); }
-                full = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32);
-                small = new RenderTexture(w / scale, h / scale, 0, RenderTextureFormat.ARGB32);
+                ReleaseInputTextures();
+                _inputFull = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32);
+                _inputSmall = new RenderTexture((w + scale - 1) / scale, (h + scale - 1) / scale, 0,
+                        RenderTextureFormat.ARGB32);
+                _inputScale = scale;
+                _lastInputSurface = Vector2Int.zero;   // force a send in the new size
             }
-            ScreenCapture.CaptureScreenshotIntoRenderTexture(full);
-            Graphics.Blit(full, small);
-            var request = AsyncGPUReadback.Request(small, 0, TextureFormat.RGBA32);
+
+            // CaptureScreenshotIntoRenderTexture always fills the whole screen, so downsample first;
+            // the readback (and the scan below) then works on ~1/16 of the pixels.
+            ScreenCapture.CaptureScreenshotIntoRenderTexture(_inputFull);
+            Graphics.Blit(_inputFull, _inputSmall);
+            var request = AsyncGPUReadback.Request(_inputSmall, 0, TextureFormat.RGBA32);
             yield return new WaitUntil(() => request.done);
             if (request.hasError || _dragging) continue;
 
-            BuildRects(request.GetData<Color32>(), request.width, request.height, rects);
-            ml_set_input_rects(rects.ToArray(), rects.Count / 4);
+            ml_get_size(out int surfaceW, out int surfaceH);
+            BuildRects(request.GetData<Color32>(), request.width, request.height,
+                    surfaceW, surfaceH, rects);
+
+            if (surfaceW == _lastInputSurface.x && surfaceH == _lastInputSurface.y &&
+                SameRects(rects, _lastInputRects, _lastInputLength))
+                continue;
+            _lastInputSurface = new Vector2Int(surfaceW, surfaceH);
+
+            if (_lastInputRects.Length < rects.Count)
+                _lastInputRects = new int[Mathf.NextPowerOfTwo(rects.Count)];
+            rects.CopyTo(_lastInputRects);
+            _lastInputLength = rects.Count;
+            ml_set_input_rects(_lastInputRects, rects.Count / 4);
         }
     }
 
-    private void BuildRects(NativeArray<Color32> pixels, int w, int h, List<int> rects)
+    private void ReleaseInputTextures()
     {
-        ml_get_size(out var surfaceW, out var surfaceH);
+        if (_inputFull != null) { _inputFull.Release(); UnityEngine.Object.Destroy(_inputFull); _inputFull = null; }
+        if (_inputSmall != null) { _inputSmall.Release(); UnityEngine.Object.Destroy(_inputSmall); _inputSmall = null; }
+    }
+
+    /// <summary>Keeps the readback around 100-200k cells: 4 px at 1080p, 8 px at 4K.</summary>
+    private static int InputScale(int w, int h)
+        => Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(w * (float)h / 160000f)), 2, 8);
+
+    private static bool SameRects(List<int> rects, int[] last, int lastLength)
+    {
+        if (rects.Count != lastLength) return false;
+        for (int i = 0; i < rects.Count; i++)
+            if (rects[i] != last[i]) return false;
+        return true;
+    }
+
+    private static void BuildRects(NativeArray<Color32> pixels, int w, int h,
+            int surfaceW, int surfaceH, List<int> rects)
+    {
         float sx = (float)surfaceW / w, sy = (float)surfaceH / h;
         rects.Clear();
-        for (int row = 0; row < h; row++)
+        var runs = new List<(int Start, int End)>(64);
+        var bandRuns = new List<(int Start, int End)>(64);
+        int bandTop = 0;
+        bool haveBand = false;
+        bool flip = !SystemInfo.graphicsUVStartsAtTop;   // OpenGL readback rows run bottom-up
+        int threshold = InputAlphaThreshold;
+
+        for (int y = 0; y < h; y++)
         {
-            // Readback rows run bottom-up on OpenGL; surface coordinates run top-down.
-            int y = SystemInfo.graphicsUVStartsAtTop ? row : h - 1 - row;
-            for (int x = 0; x < w; x++)
+            int row = flip ? h - 1 - y : y;
+            int baseIndex = row * w;
+            runs.Clear();
+            for (int x = 0; x < w;)
             {
-                if (pixels[row * w + x].a <= 10) continue;
+                if (pixels[baseIndex + x].a <= threshold) { x++; continue; }
                 int start = x;
-                while (x < w && pixels[row * w + x].a > 10) x++;
-                rects.Add(Mathf.FloorToInt(start * sx));
-                rects.Add(Mathf.FloorToInt(y * sy));
-                rects.Add(Mathf.CeilToInt((x - start) * sx));
-                rects.Add(Mathf.CeilToInt(sy));
+                while (x < w && pixels[baseIndex + x].a > threshold) x++;
+                int x0 = Mathf.Clamp(Mathf.FloorToInt(start * sx), 0, surfaceW);
+                int x1 = Mathf.Clamp(Mathf.CeilToInt(x * sx), 0, surfaceW);
+                if (x1 <= x0) continue;
+                // Surface-pixel rounding can close the gap between two runs; merge them.
+                if (runs.Count > 0 && x0 <= runs[runs.Count - 1].End)
+                    runs[runs.Count - 1] = (runs[runs.Count - 1].Start, Mathf.Max(runs[runs.Count - 1].End, x1));
+                else
+                    runs.Add((x0, x1));
+            }
+
+            if (runs.Count == 0)
+            {
+                if (haveBand) { FlushBand(bandTop, y); haveBand = false; }
+                continue;
+            }
+            if (!haveBand)
+            {
+                bandRuns.Clear();
+                bandRuns.AddRange(runs);
+                bandTop = y;
+                haveBand = true;
+                continue;
+            }
+            if (runs.Count == bandRuns.Count)
+            {
+                bool same = true;
+                for (int i = 0; i < runs.Count; i++)
+                    if (runs[i] != bandRuns[i]) { same = false; break; }
+                if (same) continue;   // same shape as the row above: grow the band
+            }
+            FlushBand(bandTop, y);
+            bandRuns.Clear();
+            bandRuns.AddRange(runs);
+            bandTop = y;
+        }
+        if (haveBand) FlushBand(bandTop, h);
+
+        void FlushBand(int topRows, int bottomRows)
+        {
+            int ys = Mathf.Clamp(Mathf.FloorToInt(topRows * sy), 0, surfaceH);
+            int ye = Mathf.Clamp(Mathf.CeilToInt(bottomRows * sy), 0, surfaceH);
+            if (ye <= ys) return;
+            for (int i = 0; i < bandRuns.Count; i++)
+            {
+                rects.Add(bandRuns[i].Start);
+                rects.Add(ys);
+                rects.Add(bandRuns[i].End - bandRuns[i].Start);
+                rects.Add(ye - ys);
             }
         }
     }
