@@ -256,12 +256,16 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public void OnPointerEnter(PointerEventData eventData)
     {
         _dontUpdateCursor = false;
+        if (_wayland != null) UpdateCursorState();   // the layer surface owns its pointer image
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
         _dontUpdateCursor = true;
-        SetCursor(IntPtr.Zero);
+        if (_wayland != null)
+            _wayland.SetCursor(WaylandLayerManager.CursorDefault);
+        else
+            SetCursor(IntPtr.Zero);
     }
 
     private void Init()
@@ -2039,6 +2043,14 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     {
         if (_dontUpdateCursor)
             return;
+        if (_wayland != null)
+        {
+            // Layer surfaces draw their own cursor; wp_cursor_shape_v1 supplies the shapes.
+            _wayland.SetCursor(_isDragging
+                    ? WaylandLayerManager.CursorGrabbing
+                    : WaylandLayerManager.CursorGrab);
+            return;
+        }
         if (_isDragging)
             SetCursor(_grabbingCursor);
         else if (_mouseOver)

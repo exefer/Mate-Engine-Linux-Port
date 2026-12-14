@@ -9,6 +9,8 @@ void ml_set_size(int w, int h);
 void ml_get_size(int *w, int *h);
 void ml_set_topmost(int topmost);        /* TOP layer, else BOTTOM */
 void ml_set_dragging(int dragging);      /* window follows the pointer while set */
+/* wp_cursor_shape_device_v1.shape: 0 hides, 1 default, 16 grab, 17 grabbing. */
+void ml_set_cursor(int shape);
 /* rects = x,y,w,h quadruples in surface coordinates. count 0: fully click-through.
  * count < 0: whole surface takes input. */
 void ml_set_input_rects(const int *rects, int count);

@@ -7,3 +7,6 @@ relative-pointer-client.h
 relative-pointer.c
 xdg-output-client.h
 xdg-output.c
+cursor-shape-client.h
+cursor-shape.c
+tablet-v2.c

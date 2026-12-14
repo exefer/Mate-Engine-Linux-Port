@@ -25,6 +25,7 @@
 #include "wlr-layer-shell-client.h"
 #include "relative-pointer-client.h"
 #include "xdg-output-client.h"
+#include "cursor-shape-client.h"
 
 #define EXPORT __attribute__((visibility("default")))
 #define LOG(...) (fprintf(stderr, "[matelayer] " __VA_ARGS__), fputc('\n', stderr))
@@ -58,6 +59,8 @@ static struct {
     struct wl_compositor *compositor;
     struct zwlr_layer_shell_v1 *shell;
     struct zxdg_output_manager_v1 *xdg_output_manager;
+    struct wp_cursor_shape_manager_v1 *cursor_shape_manager;
+    struct wp_cursor_shape_device_v1 *cursor_shape_device;
     struct wl_seat *seat;
     struct wl_pointer *pointer;
     struct zwp_relative_pointer_manager_v1 *relative_manager;
@@ -83,7 +86,10 @@ static struct {
     unsigned buttons;
     int dragging, grab_x, grab_y;
     double drag_x, drag_y;               /* unrounded position while dragging */
-} S = { .w = 512, .h = 512, .topmost = 1 };
+
+    int cursor_shape;                    /* wp_cursor_shape_device_v1.shape, 0 hidden */
+    uint32_t cursor_serial;              /* serial from the last pointer enter */
+} S = { .w = 512, .h = 512, .topmost = 1, .cursor_shape = 1 /* default */ };
 
 /* Only one wp_linux_drm_syncobj_surface may exist per wl_surface, but NVIDIA's
  * EGL and Vulkan backends each create one for Unity's window; the second one
@@ -164,14 +170,29 @@ static void apply_margin(void)
         zwlr_layer_surface_v1_set_margin(S.layer, S.y, 0, 0, S.x);
 }
 
+/* The layer surface owns the pointer image. Shapes come from wp_cursor_shape_v1;
+ * with only the core protocol the compositor's default arrow is left alone. */
+static void apply_cursor(void)
+{
+    if (!S.pointer || !S.cursor_serial) return;
+    if (S.cursor_shape <= 0) {
+        wl_pointer_set_cursor(S.pointer, S.cursor_serial, NULL, 0, 0);
+    } else if (S.cursor_shape_device) {
+        wp_cursor_shape_device_v1_set_shape(S.cursor_shape_device,
+                S.cursor_serial, (uint32_t)S.cursor_shape);
+    }
+}
+
 static void ptr_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s,
                       wl_fixed_t x, wl_fixed_t y)
 {
     if (s != S.surface) return;
     S.over = 1; S.local_x = wl_fixed_to_int(x); S.local_y = wl_fixed_to_int(y);
+    S.cursor_serial = serial;
+    apply_cursor();
 }
 static void ptr_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s)
-{ if (s == S.surface) { S.over = 0; S.buttons = 0; } }
+{ if (s == S.surface) { S.over = 0; S.buttons = 0; S.cursor_serial = 0; } }
 static void ptr_motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t x, wl_fixed_t y)
 {
     if (S.over) { S.local_x = wl_fixed_to_int(x); S.local_y = wl_fixed_to_int(y); }
@@ -226,12 +247,18 @@ static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps)
     if ((caps & WL_SEAT_CAPABILITY_POINTER) && !S.pointer) {
         S.pointer = wl_seat_get_pointer(seat);
         wl_pointer_add_listener(S.pointer, &pointer_listener, NULL);
+        if (S.cursor_shape_manager)
+            S.cursor_shape_device = wp_cursor_shape_manager_v1_get_pointer(
+                    S.cursor_shape_manager, S.pointer);
         watch_relative();
     } else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && S.pointer) {
+        if (S.cursor_shape_device) wp_cursor_shape_device_v1_destroy(S.cursor_shape_device);
+        S.cursor_shape_device = NULL;
         if (S.relative) zwp_relative_pointer_v1_destroy(S.relative);
         S.relative = NULL;
         wl_pointer_destroy(S.pointer);
         S.pointer = NULL; S.over = 0; S.buttons = 0; S.dragging = 0;
+        S.cursor_serial = 0;
     }
 }
 static void seat_name(void *d, struct wl_seat *s, const char *n) {}
@@ -249,6 +276,11 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
         S.xdg_output_manager = wl_registry_bind(r, name, &zxdg_output_manager_v1_interface, MIN(v, 3));
         for (int i = 0; i < S.n_outputs; i++)
             output_attach_xdg(&S.outputs[i]);
+    } else if (!strcmp(iface, wp_cursor_shape_manager_v1_interface.name)) {
+        S.cursor_shape_manager = wl_registry_bind(r, name, &wp_cursor_shape_manager_v1_interface, 1);
+        if (S.pointer && !S.cursor_shape_device)
+            S.cursor_shape_device = wp_cursor_shape_manager_v1_get_pointer(
+                    S.cursor_shape_manager, S.pointer);
     } else if (!strcmp(iface, zwp_relative_pointer_manager_v1_interface.name)) {
         S.relative_manager = wl_registry_bind(r, name, &zwp_relative_pointer_manager_v1_interface, 1);
     } else if (!strcmp(iface, wl_seat_interface.name) && !S.seat) {
@@ -319,8 +351,8 @@ static int bind_globals(struct wl_display *display)
     wl_display_roundtrip_queue(display, q);   /* output and seat properties */
 
     struct wl_proxy *bound[] = { (void *)reg, (void *)S.compositor, (void *)S.shell,
-                                 (void *)S.xdg_output_manager,
-                                 (void *)S.seat, (void *)S.pointer,
+                                 (void *)S.xdg_output_manager, (void *)S.cursor_shape_manager,
+                                 (void *)S.cursor_shape_device, (void *)S.seat, (void *)S.pointer,
                                  (void *)S.relative_manager, (void *)S.relative };
     for (size_t i = 0; i < sizeof bound / sizeof *bound; i++)
         if (bound[i]) wl_proxy_set_queue(bound[i], NULL);
@@ -642,4 +674,13 @@ EXPORT int ml_get_monitor(int i, int *x, int *y, int *w, int *h)
     if (lw <= 0 || lh <= 0) return 0;
     *w = lw; *h = lh;
     return 1;
+}
+
+EXPORT void ml_set_cursor(int shape)
+{
+    /* wp_cursor_shape_device_v1.shape: 0 hides, 1 default, 16 grab, 17 grabbing. */
+    if (shape < 0) shape = 1;
+    if (S.cursor_shape == shape) return;
+    S.cursor_shape = shape;
+    if (S.over) apply_cursor();
 }

@@ -7,6 +7,8 @@ PROTOCOLS = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 XDG_XML = $(PROTOCOLS)/stable/xdg-shell/xdg-shell.xml
 REL_XML = $(PROTOCOLS)/unstable/relative-pointer/relative-pointer-unstable-v1.xml
 XDG_OUTPUT_XML = $(PROTOCOLS)/unstable/xdg-output/xdg-output-unstable-v1.xml
+CURSOR_XML = $(PROTOCOLS)/staging/cursor-shape/cursor-shape-v1.xml
+TABLET_XML = $(PROTOCOLS)/unstable/tablet/tablet-unstable-v2.xml
 
 all: $(OUT) $(SWAPCHAIN)
 
@@ -25,12 +27,20 @@ xdg-output-client.h: $(XDG_OUTPUT_XML)
 	wayland-scanner client-header $< $@
 xdg-output.c: $(XDG_OUTPUT_XML)
 	wayland-scanner private-code $< $@
+cursor-shape-client.h: $(CURSOR_XML)
+	wayland-scanner client-header $< $@
+cursor-shape.c: $(CURSOR_XML)
+	wayland-scanner private-code $< $@
+# cursor-shape's interface table refers to the tablet-v2 tool interface.
+tablet-v2.c: $(TABLET_XML)
+	wayland-scanner private-code $< $@
 
 $(OUT): matelayer.c matelayer.h wlr-layer-shell-client.h wlr-layer-shell.c xdg-shell.c \
-		relative-pointer-client.h relative-pointer.c xdg-output-client.h xdg-output.c
+		relative-pointer-client.h relative-pointer.c xdg-output-client.h xdg-output.c \
+		cursor-shape-client.h cursor-shape.c tablet-v2.c
 	$(CC) $(CFLAGS) -fPIC -shared -fvisibility=hidden -foptimize-sibling-calls -Wall \
 		-Wl,-soname,$(OUT) -o $@ matelayer.c wlr-layer-shell.c xdg-shell.c relative-pointer.c \
-		xdg-output.c -lwayland-client -ldl
+		xdg-output.c cursor-shape.c tablet-v2.c -lwayland-client -ldl
 
 $(SWAPCHAIN): vkswapchain.c
 	$(CC) $(CFLAGS) -fPIC -shared -fvisibility=hidden -Wall \
@@ -38,7 +48,8 @@ $(SWAPCHAIN): vkswapchain.c
 
 clean:
 	rm -f $(OUT) $(SWAPCHAIN) wlr-layer-shell-client.h wlr-layer-shell.c xdg-shell.c \
-		relative-pointer-client.h relative-pointer.c xdg-output-client.h xdg-output.c
+		relative-pointer-client.h relative-pointer.c xdg-output-client.h xdg-output.c \
+		cursor-shape-client.h cursor-shape.c tablet-v2.c
 
 test:
 	./test/run.sh

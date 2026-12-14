@@ -114,6 +114,8 @@ int main(void)
     MOUSE('m', 450, 350);
     CHECK(ml_get_pointer(&mx, &my), "solid area takes input");
 
+    ml_set_cursor(17); frames(3);          /* grabbing */
+    ml_set_cursor(1); frames(3);           /* default */
     ml_set_topmost(0); frames(5);
     ml_set_topmost(1); frames(5);
     CHECK(wl_display_get_error(dpy) == 0, "no protocol errors");

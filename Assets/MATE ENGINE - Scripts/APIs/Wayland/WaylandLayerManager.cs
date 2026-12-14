@@ -25,11 +25,17 @@ public class WaylandLayerManager : IWindowManagerImplementation
     [DllImport(Lib)] private static extern void ml_get_size(out int w, out int h);
     [DllImport(Lib)] private static extern void ml_set_topmost(int topmost);
     [DllImport(Lib)] private static extern void ml_set_dragging(int dragging);
+    [DllImport(Lib)] private static extern void ml_set_cursor(int shape);
     [DllImport(Lib)] private static extern void ml_set_input_rects(int[] rects, int count);
     [DllImport(Lib)] private static extern int ml_get_pointer(out int x, out int y);
     [DllImport(Lib)] private static extern uint ml_get_buttons();
     [DllImport(Lib)] private static extern int ml_monitor_count();
     [DllImport(Lib)] private static extern int ml_get_monitor(int index, out int x, out int y, out int w, out int h);
+
+    // wp_cursor_shape_device_v1.shape
+    public const int CursorDefault = 1;
+    public const int CursorGrab = 16;
+    public const int CursorGrabbing = 17;
 
     /// <summary>Returns null unless launched in layer-shell mode and the surface was created.</summary>
     public static WaylandLayerManager TryCreate()
@@ -53,6 +59,8 @@ public class WaylandLayerManager : IWindowManagerImplementation
         get => _dragging;
         set { _dragging = value; ml_set_dragging(value ? 1 : 0); }
     }
+
+    public void SetCursor(int shape) => ml_set_cursor(shape);
 
     public void SetWindowPosition(Vector2Int position)
     {
