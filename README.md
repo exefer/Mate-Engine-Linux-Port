@@ -68,7 +68,7 @@ Run `mateengine --layer-shell` (or set `MATE_LAYER_SHELL=1`) to draw the avatar 
 It uses Unity's experimental `-force-wayland` player mode. Limitations:
 - No window sitting, dock sitting or ambient screen colors: Wayland does not expose other windows or the screen to clients.
 - The avatar stays on one monitor. Choose it with `MATE_LAYER_OUTPUT=DP-1`.
-- "Always on top" off puts the avatar *behind* normal windows, because layer-shell has no level between them.
+- "Always on top" off puts the avatar *behind* normal windows; on, it uses the overlay layer, which also covers panels.
 - Outside Hyprland, the cursor position is only known while it is over the avatar, so eye tracking stops following elsewhere.
 - Monitor geometry uses `zxdg_output_manager_v1` (logical coordinates, so fractional scaling works). Without that protocol the mode size divided by an integer scale is used.
 - Grab cursors need `wp_cursor_shape_manager_v1`; without it the compositor keeps its default pointer image.

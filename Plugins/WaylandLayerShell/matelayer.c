@@ -398,7 +398,7 @@ static void layer_closed(void *d, struct zwlr_layer_surface_v1 *ls)
 static const struct zwlr_layer_surface_v1_listener layer_listener = { layer_configure, layer_closed };
 
 static uint32_t layer_for(int topmost)
-{ return topmost ? ZWLR_LAYER_SHELL_V1_LAYER_TOP : ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM; }
+{ return topmost ? ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY : ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM; }
 
 static void create_layer(void)
 {
