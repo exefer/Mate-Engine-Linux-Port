@@ -24,6 +24,7 @@
 #include "matelayer.h"
 #include "wlr-layer-shell-client.h"
 #include "relative-pointer-client.h"
+#include "xdg-output-client.h"
 
 #define EXPORT __attribute__((visibility("default")))
 #define LOG(...) (fprintf(stderr, "[matelayer] " __VA_ARGS__), fputc('\n', stderr))
@@ -42,8 +43,13 @@ struct xdg_toplevel_events { void (*configure)(void *, void *, int32_t, int32_t,
 
 struct output {
     struct wl_output *wl;
+    struct zxdg_output_v1 *xdg;
     uint32_t global;
-    int x, y, w, h, scale;
+    int x, y, w, h;                      /* logical layout coordinates */
+    int geom_x, geom_y;                  /* wl_output.geometry, used without xdg-output */
+    int mode_w, mode_h;                  /* current mode, physical pixels */
+    int scale;
+    int has_logical;
     char name[64];
 };
 
@@ -51,6 +57,7 @@ static struct {
     struct wl_display *display;
     struct wl_compositor *compositor;
     struct zwlr_layer_shell_v1 *shell;
+    struct zxdg_output_manager_v1 *xdg_output_manager;
     struct wl_seat *seat;
     struct wl_pointer *pointer;
     struct zwp_relative_pointer_manager_v1 *relative_manager;
@@ -105,9 +112,9 @@ static void resolve(void)
 
 static void out_geometry(void *d, struct wl_output *o, int32_t x, int32_t y, int32_t pw,
                          int32_t ph, int32_t sub, const char *mk, const char *md, int32_t t)
-{ struct output *out = d; out->x = x; out->y = y; }
+{ struct output *out = d; out->geom_x = x; out->geom_y = y; }
 static void out_mode(void *d, struct wl_output *o, uint32_t flags, int32_t w, int32_t h, int32_t r)
-{ struct output *out = d; if (flags & WL_OUTPUT_MODE_CURRENT) { out->w = w; out->h = h; } }
+{ struct output *out = d; if (flags & WL_OUTPUT_MODE_CURRENT) { out->mode_w = w; out->mode_h = h; } }
 static void out_done(void *d, struct wl_output *o) {}
 static void out_scale(void *d, struct wl_output *o, int32_t s) { ((struct output *)d)->scale = s; }
 static void out_name(void *d, struct wl_output *o, const char *n)
@@ -117,9 +124,38 @@ static const struct wl_output_listener output_listener = {
     out_geometry, out_mode, out_done, out_scale, out_name, out_desc
 };
 
-/* Integer scales only; see README for the fractional-scaling limitation. */
-static void output_size(const struct output *o, int *w, int *h)
-{ int s = o->scale > 0 ? o->scale : 1; *w = o->w / s; *h = o->h / s; }
+/* xdg-output gives the logical position and size, which is what layer-shell
+ * margins and the C# monitor rectangles use. Without it, fall back to the
+ * wl_output mode divided by an integer scale. */
+static void xdg_out_position(void *d, struct zxdg_output_v1 *x, int32_t px, int32_t py)
+{ struct output *o = d; o->x = px; o->y = py; o->has_logical = 1; }
+static void xdg_out_size(void *d, struct zxdg_output_v1 *x, int32_t w, int32_t h)
+{ struct output *o = d; o->w = w; o->h = h; o->has_logical = 1; }
+static void xdg_out_done(void *d, struct zxdg_output_v1 *x) {}
+static void xdg_out_name(void *d, struct zxdg_output_v1 *x, const char *n)
+{ struct output *o = d; if (!o->name[0]) snprintf(o->name, sizeof o->name, "%s", n); }
+static void xdg_out_desc(void *d, struct zxdg_output_v1 *x, const char *s) {}
+static const struct zxdg_output_v1_listener xdg_output_listener = {
+    xdg_out_position, xdg_out_size, xdg_out_done, xdg_out_name, xdg_out_desc
+};
+
+static void output_attach_xdg(struct output *o)
+{
+    if (!S.xdg_output_manager || o->xdg || !o->wl) return;
+    o->xdg = zxdg_output_manager_v1_get_xdg_output(S.xdg_output_manager, o->wl);
+    zxdg_output_v1_add_listener(o->xdg, &xdg_output_listener, o);
+}
+
+static void output_logical(const struct output *o, int *x, int *y, int *w, int *h)
+{
+    if (o->has_logical) {
+        *x = o->x; *y = o->y; *w = o->w; *h = o->h;
+    } else {
+        int s = o->scale > 0 ? o->scale : 1;
+        *x = o->geom_x; *y = o->geom_y;
+        *w = o->mode_w / s; *h = o->mode_h / s;
+    }
+}
 
 static void apply_margin(void)
 {
@@ -150,11 +186,13 @@ static void relative_motion(void *d, struct zwp_relative_pointer_v1 *rp, uint32_
     if (!S.dragging) return;
     S.drag_x += wl_fixed_to_double(dx);
     S.drag_y += wl_fixed_to_double(dy);
-    if (S.output && S.output->w) {       /* keep the grabbed point on screen */
-        int w, h;
-        output_size(S.output, &w, &h);
-        S.drag_x = clamp(S.drag_x, -S.grab_x, w - 1 - S.grab_x);
-        S.drag_y = clamp(S.drag_y, -S.grab_y, h - 1 - S.grab_y);
+    if (S.output) {                      /* keep the grabbed point on screen */
+        int ox, oy, w, h;
+        output_logical(S.output, &ox, &oy, &w, &h);
+        if (w > 0 && h > 0) {
+            S.drag_x = clamp(S.drag_x, -S.grab_x, w - 1 - S.grab_x);
+            S.drag_y = clamp(S.drag_y, -S.grab_y, h - 1 - S.grab_y);
+        }
     }
     S.x = (int)S.drag_x; S.y = (int)S.drag_y;
     apply_margin();                      /* takes effect on Unity's next commit */
@@ -206,6 +244,10 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
         S.compositor = wl_registry_bind(r, name, &wl_compositor_interface, MIN(v, 4));
     } else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) {
         S.shell = wl_registry_bind(r, name, &zwlr_layer_shell_v1_interface, MIN(v, 4));
+    } else if (!strcmp(iface, zxdg_output_manager_v1_interface.name)) {
+        S.xdg_output_manager = wl_registry_bind(r, name, &zxdg_output_manager_v1_interface, MIN(v, 3));
+        for (int i = 0; i < S.n_outputs; i++)
+            output_attach_xdg(&S.outputs[i]);
     } else if (!strcmp(iface, zwp_relative_pointer_manager_v1_interface.name)) {
         S.relative_manager = wl_registry_bind(r, name, &zwp_relative_pointer_manager_v1_interface, 1);
     } else if (!strcmp(iface, wl_seat_interface.name) && !S.seat) {
@@ -216,6 +258,7 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
         o->global = name;
         o->wl = wl_registry_bind(r, name, &wl_output_interface, MIN(v, 4));
         wl_output_add_listener(o->wl, &output_listener, o);
+        output_attach_xdg(o);
     }
 }
 static void reg_remove(void *d, struct wl_registry *r, uint32_t name)
@@ -240,12 +283,16 @@ static int bind_globals(struct wl_display *display)
     wl_display_roundtrip_queue(display, q);   /* output and seat properties */
 
     struct wl_proxy *bound[] = { (void *)reg, (void *)S.compositor, (void *)S.shell,
+                                 (void *)S.xdg_output_manager,
                                  (void *)S.seat, (void *)S.pointer,
                                  (void *)S.relative_manager, (void *)S.relative };
     for (size_t i = 0; i < sizeof bound / sizeof *bound; i++)
         if (bound[i]) wl_proxy_set_queue(bound[i], NULL);
-    for (int i = 0; i < S.n_outputs; i++)
+    for (int i = 0; i < S.n_outputs; i++) {
         wl_proxy_set_queue((struct wl_proxy *)S.outputs[i].wl, NULL);
+        if (S.outputs[i].xdg)
+            wl_proxy_set_queue((struct wl_proxy *)S.outputs[i].xdg, NULL);
+    }
     watch_relative();   /* the manager may be announced after the seat */
     wl_event_queue_destroy(q);
     return S.shell && S.compositor;
@@ -482,14 +529,20 @@ EXPORT int ml_is_active(void) { return S.layer != NULL; }
 
 EXPORT void ml_set_position(int x, int y)
 {
-    if (S.output) { x -= S.output->x; y -= S.output->y; }
+    if (S.output) {
+        int ox, oy, ow, oh;
+        output_logical(S.output, &ox, &oy, &ow, &oh);
+        x -= ox; y -= oy;
+    }
     S.x = x; S.y = y;
     apply_margin();
 }
 EXPORT void ml_get_position(int *x, int *y)
 {
-    *x = S.x + (S.output ? S.output->x : 0);
-    *y = S.y + (S.output ? S.output->y : 0);
+    int ox = 0, oy = 0, ow, oh;
+    if (S.output) output_logical(S.output, &ox, &oy, &ow, &oh);
+    *x = S.x + ox;
+    *y = S.y + oy;
 }
 EXPORT void ml_set_size(int w, int h)
 {
@@ -535,8 +588,10 @@ EXPORT unsigned ml_get_buttons(void) { return S.buttons; }
 EXPORT int ml_monitor_count(void) { return S.n_outputs; }
 EXPORT int ml_get_monitor(int i, int *x, int *y, int *w, int *h)
 {
-    if (i < 0 || i >= S.n_outputs || !S.outputs[i].w) return 0;
-    *x = S.outputs[i].x; *y = S.outputs[i].y;
-    output_size(&S.outputs[i], w, h);
+    int lw, lh;
+    if (i < 0 || i >= S.n_outputs) return 0;
+    output_logical(&S.outputs[i], x, y, &lw, &lh);
+    if (lw <= 0 || lh <= 0) return 0;
+    *w = lw; *h = lh;
     return 1;
 }

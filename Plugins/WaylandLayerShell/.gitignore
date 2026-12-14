@@ -5,3 +5,5 @@ wlr-layer-shell.c
 xdg-shell.c
 relative-pointer-client.h
 relative-pointer.c
+xdg-output-client.h
+xdg-output.c

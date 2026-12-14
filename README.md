@@ -70,7 +70,7 @@ It uses Unity's experimental `-force-wayland` player mode. Limitations:
 - The avatar stays on one monitor. Choose it with `MATE_LAYER_OUTPUT=DP-1`.
 - "Always on top" off puts the avatar *behind* normal windows, because layer-shell has no level between them.
 - Outside Hyprland, the cursor position is only known while it is over the avatar, so eye tracking stops following elsewhere.
-- Fractional display scaling is not handled.
+- Monitor geometry uses `zxdg_output_manager_v1` (logical coordinates, so fractional scaling works). Without that protocol the mode size divided by an integer scale is used.
 
 Remove the flag to return to the default X11/XWayland mode. Implementation and tests are in `Plugins/WaylandLayerShell`. To run the tests, use `make test` in that folder from inside a Wayland session. They also need `niri` and `wayland-info`.
 
