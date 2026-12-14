@@ -185,7 +185,9 @@ public class AvatarHideHandler : MonoBehaviour
         SetHide(false, false);
         smoothingActive = false;
         velX = velY = 0;
-        SetTopMost(false);
+        // Undo the "keep topmost while snapped" override. Do not force the layer to the
+        // bottom: under wlr-layer-shell that puts the avatar below every window.
+        SetTopMost(SaveLoadHandler.Instance != null ? SaveLoadHandler.Instance.data.isTopmost : true);
     }
 
     void SetHide(bool left, bool right)
