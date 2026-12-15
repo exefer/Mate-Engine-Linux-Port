@@ -26,6 +26,7 @@
 #include "relative-pointer-client.h"
 #include "xdg-output-client.h"
 #include "cursor-shape-client.h"
+#include "screencopy.h"
 
 #define EXPORT __attribute__((visibility("default")))
 #define LOG(...) (fprintf(stderr, "[matelayer] " __VA_ARGS__), fputc('\n', stderr))
@@ -50,6 +51,7 @@ struct output {
     int geom_x, geom_y;                  /* wl_output.geometry, used without xdg-output */
     int mode_w, mode_h;                  /* current mode, physical pixels */
     int scale;
+    int transform;
     int has_logical;
     char name[64];
 };
@@ -57,6 +59,7 @@ struct output {
 static struct {
     struct wl_display *display;
     struct wl_compositor *compositor;
+    struct wl_shm *shm;
     struct zwlr_layer_shell_v1 *shell;
     struct zxdg_output_manager_v1 *xdg_output_manager;
     struct wp_cursor_shape_manager_v1 *cursor_shape_manager;
@@ -84,6 +87,7 @@ static struct {
     int topmost;
 
     int over, local_x, local_y;          /* pointer */
+    int ptr_x, ptr_y;                    /* last known global pointer position */
     unsigned buttons;
     int dragging, grab_x, grab_y;
     double drag_x, drag_y;               /* unrounded position while dragging */
@@ -120,7 +124,7 @@ static void resolve(void)
 
 static void out_geometry(void *d, struct wl_output *o, int32_t x, int32_t y, int32_t pw,
                          int32_t ph, int32_t sub, const char *mk, const char *md, int32_t t)
-{ struct output *out = d; out->geom_x = x; out->geom_y = y; }
+{ struct output *out = d; out->geom_x = x; out->geom_y = y; out->transform = t; }
 static void out_mode(void *d, struct wl_output *o, uint32_t flags, int32_t w, int32_t h, int32_t r)
 { struct output *out = d; if (flags & WL_OUTPUT_MODE_CURRENT) { out->mode_w = w; out->mode_h = h; } }
 static void out_done(void *d, struct wl_output *o) {}
@@ -184,19 +188,36 @@ static void apply_cursor(void)
     }
 }
 
+static void sync_pointer_global(void)
+{
+    int ox = 0, oy = 0, w, h;
+    if (S.output) output_logical(S.output, &ox, &oy, &w, &h);
+    S.ptr_x = ox + S.x + S.local_x;
+    S.ptr_y = oy + S.y + S.local_y;
+}
 static void ptr_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s,
                       wl_fixed_t x, wl_fixed_t y)
 {
     if (s != S.surface) return;
     S.over = 1; S.local_x = wl_fixed_to_int(x); S.local_y = wl_fixed_to_int(y);
+    if (!S.dragging) sync_pointer_global();
     S.cursor_serial = serial;
     apply_cursor();
 }
 static void ptr_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s)
-{ if (s == S.surface) { S.over = 0; S.buttons = 0; S.cursor_serial = 0; } }
+{
+    if (s == S.surface) {
+        S.over = 0; S.buttons = 0; S.dragging = 0; S.cursor_serial = 0;
+    }
+}
 static void ptr_motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t x, wl_fixed_t y)
 {
-    if (S.over) { S.local_x = wl_fixed_to_int(x); S.local_y = wl_fixed_to_int(y); }
+    if (S.over) {
+        S.local_x = wl_fixed_to_int(x); S.local_y = wl_fixed_to_int(y);
+        /* While dragging, relative motion tracks the cursor; the compositor's
+         * surface-local motion can lag behind layer-margin moves. */
+        if (!S.dragging) sync_pointer_global();
+    }
 }
 
 static double clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -206,7 +227,7 @@ static double clamp(double v, double lo, double hi) { return v < lo ? lo : v > h
 static void relative_motion(void *d, struct zwp_relative_pointer_v1 *rp, uint32_t hi, uint32_t lo,
                             wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t udx, wl_fixed_t udy)
 {
-    if (!S.dragging) return;
+    if (!S.dragging || !(S.buttons & 1)) { S.dragging = 0; return; }
     S.drag_x += wl_fixed_to_double(dx);
     S.drag_y += wl_fixed_to_double(dy);
     if (S.output) {                      /* keep the grabbed point on screen */
@@ -216,6 +237,8 @@ static void relative_motion(void *d, struct zwp_relative_pointer_v1 *rp, uint32_
             S.drag_x = clamp(S.drag_x, -S.grab_x, w - 1 - S.grab_x);
             S.drag_y = clamp(S.drag_y, -S.grab_y, h - 1 - S.grab_y);
         }
+        S.ptr_x = ox + (int)(S.drag_x + S.grab_x);
+        S.ptr_y = oy + (int)(S.drag_y + S.grab_y);
     }
     S.x = (int)S.drag_x; S.y = (int)S.drag_y;
     apply_margin();                      /* takes effect on Unity's next commit */
@@ -271,6 +294,10 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
 {
     if (!strcmp(iface, wl_compositor_interface.name)) {
         S.compositor = wl_registry_bind(r, name, &wl_compositor_interface, MIN(v, 4));
+    } else if (!strcmp(iface, wl_shm_interface.name)) {
+        S.shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
+    } else if (msc_is_global(iface)) {
+        msc_bind_global(r, name, iface, v);
     } else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) {
         S.shell = wl_registry_bind(r, name, &zwlr_layer_shell_v1_interface, MIN(v, 4));
     } else if (!strcmp(iface, zxdg_output_manager_v1_interface.name)) {
@@ -305,6 +332,7 @@ static void output_remove(int index)
     struct output *cur = S.output;
     int was_current = cur == o;
 
+    if (o->wl) msc_output_removed(o->wl);
     if (o->xdg) { zxdg_output_v1_destroy(o->xdg); o->xdg = NULL; }
     if (o->wl) {
         if (wl_output_get_version(o->wl) >= WL_OUTPUT_RELEASE_SINCE_VERSION)
@@ -351,7 +379,8 @@ static int bind_globals(struct wl_display *display)
     wl_display_roundtrip_queue(display, q);
     wl_display_roundtrip_queue(display, q);   /* output and seat properties */
 
-    struct wl_proxy *bound[] = { (void *)reg, (void *)S.compositor, (void *)S.shell,
+    struct wl_proxy *bound[] = { (void *)reg, (void *)S.compositor, (void *)S.shm,
+                                 (void *)S.shell,
                                  (void *)S.xdg_output_manager, (void *)S.cursor_shape_manager,
                                  (void *)S.cursor_shape_device, (void *)S.seat, (void *)S.pointer,
                                  (void *)S.relative_manager, (void *)S.relative };
@@ -362,6 +391,7 @@ static int bind_globals(struct wl_display *display)
         if (S.outputs[i].xdg)
             wl_proxy_set_queue((struct wl_proxy *)S.outputs[i].xdg, NULL);
     }
+    msc_configure(display, S.shm);
     watch_relative();   /* the manager may be announced after the seat */
     wl_event_queue_destroy(q);
     return S.shell && S.compositor;
@@ -652,9 +682,13 @@ EXPORT void ml_set_topmost(int topmost)
 
 EXPORT void ml_set_dragging(int dragging)
 {
-    S.dragging = dragging && (S.buttons & 1);
-    S.grab_x = S.local_x; S.grab_y = S.local_y;
-    S.drag_x = S.x; S.drag_y = S.y;
+    int want = dragging && (S.buttons & 1);
+    if (want == S.dragging) return;   /* repeated calls must not reset the grab */
+    S.dragging = want;
+    if (want) {
+        S.grab_x = S.local_x; S.grab_y = S.local_y;
+        S.drag_x = S.x; S.drag_y = S.y;
+    }
 }
 
 EXPORT void ml_set_input_rects(const int *rects, int count)
@@ -670,8 +704,8 @@ EXPORT void ml_set_input_rects(const int *rects, int count)
 
 EXPORT int ml_get_pointer(int *x, int *y)
 {
-    ml_get_position(x, y);
-    *x += S.local_x; *y += S.local_y;
+    if (x) *x = S.ptr_x;
+    if (y) *y = S.ptr_y;
     return S.over;
 }
 EXPORT unsigned ml_get_buttons(void) { return S.buttons; }
@@ -685,6 +719,30 @@ EXPORT int ml_get_monitor(int i, int *x, int *y, int *w, int *h)
     if (lw <= 0 || lh <= 0) return 0;
     *w = lw; *h = lh;
     return 1;
+}
+EXPORT int ml_monitor_name(int i, char *buf, int len)
+{
+    if (i < 0 || i >= S.n_outputs || !buf || len <= 0) return 0;
+    snprintf(buf, len, "%s", S.outputs[i].name);
+    return (int)strlen(buf);
+}
+
+EXPORT int ml_screen_sample(const int *rects, int count, float *rgb)
+{
+    struct msc_output outs[MAX_OUTPUTS];
+    int n = 0;
+    for (int i = 0; i < S.n_outputs; i++) {
+        int x, y, w, h;
+        if (!S.outputs[i].wl) continue;
+        output_logical(&S.outputs[i], &x, &y, &w, &h);
+        if (w <= 0 || h <= 0) continue;
+        outs[n].wl = S.outputs[i].wl;
+        outs[n].x = x; outs[n].y = y;
+        outs[n].w = w; outs[n].h = h;
+        outs[n].transform = S.outputs[i].transform;
+        n++;
+    }
+    return msc_sample(outs, n, rects, count, rgb);
 }
 
 EXPORT void ml_set_cursor(int shape)

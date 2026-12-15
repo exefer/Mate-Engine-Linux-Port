@@ -10,3 +10,10 @@ xdg-output.c
 cursor-shape-client.h
 cursor-shape.c
 tablet-v2.c
+screencopy-client.h
+screencopy-protocol.c
+capture-source-client.h
+capture-source-protocol.c
+capture-client.h
+capture-protocol.c
+foreign-toplevel-protocol.c
