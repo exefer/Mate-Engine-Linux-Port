@@ -2030,11 +2030,11 @@ MonoBehaviour:
     m_Localized: 'Allows the Avatar to sit on the bottom of the screen.
 
       Useful
-      if your setup has now bottom dock or taskbar.'
+      if your setup has no bottom dock or taskbar.'
     m_Metadata:
       m_Items: []
   - m_Id: 141664102742867968
-    m_Localized: Enable Screen Sitting (Hyprland)
+    m_Localized: Enable Monitor Sitting
     m_Metadata:
       m_Items: []
   - m_Id: 176634849360044032
