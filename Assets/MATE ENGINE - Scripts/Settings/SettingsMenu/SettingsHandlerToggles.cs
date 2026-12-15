@@ -237,7 +237,7 @@ public class SettingsHandlerToggles : MonoBehaviour
         data.useLegacyMoveResizeCalls = false;
         data.verboseDiscordRPCLog = false;
         data.windowType = WindowType.Normal;
-        data.allowHyprlandMonitorSitting = false;
+        data.enableMonitorSitting = false;
         data.overrideRedirect = false;
         
         SaveLoadHandler.Instance.SaveToDisk();

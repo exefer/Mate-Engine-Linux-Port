@@ -372,7 +372,7 @@ public class WaylandLayerManager
     {
         bool enabled = false;
         var s = SaveLoadHandler.Instance;
-        if (s != null && s.data != null) enabled = s.data.allowHyprlandMonitorSitting;
+        if (s != null && s.data != null) enabled = s.data.enableMonitorSitting;
         ml_set_monitor_sitting(enabled ? 1 : 0);
     }
 

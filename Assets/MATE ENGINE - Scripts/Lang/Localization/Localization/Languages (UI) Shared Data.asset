@@ -1026,11 +1026,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 141664102742867968
-    m_Key: LSS_HYPR_MS
+    m_Key: LSS_MONITOR_SIT
     m_Metadata:
       m_Items: []
   - m_Id: 141664176348708864
-    m_Key: LSS_HYPR_MS_TIP
+    m_Key: LSS_MONITOR_SIT_TIP
     m_Metadata:
       m_Items: []
   - m_Id: 176634849360044032

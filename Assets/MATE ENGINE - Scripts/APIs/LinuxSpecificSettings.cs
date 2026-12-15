@@ -18,7 +18,7 @@ public class LinuxSpecificSettings : MonoBehaviour
     
     private bool useLegacyMoveResizeCalls;
     private bool enableAutoMemoryTrim;
-    private bool allowHyprlandMonitorSitting;
+    private bool enableMonitorSitting;
     private bool overrideRedirect;
     private WindowType windowType;
     
@@ -38,8 +38,8 @@ public class LinuxSpecificSettings : MonoBehaviour
     private Label winTypeLabel;
     private ComboBox winTypeCombo;
     private Label winTypeDesc;
-    private CheckButton allowHyprlandMonitorSittingToggle;
-    private Label allowHyprlandMonitorSittingDesc;
+    private CheckButton enableMonitorSittingToggle;
+    private Label enableMonitorSittingDesc;
     private CheckButton overrideRedirectToggle;
     private Label overrideRedirectDesc;
     private Button cancelBtn;
@@ -75,7 +75,7 @@ public class LinuxSpecificSettings : MonoBehaviour
         {
             useLegacyMoveResizeCalls = SaveLoadHandler.Instance.data.useLegacyMoveResizeCalls;
             enableAutoMemoryTrim = SaveLoadHandler.Instance.data.enableAutoMemoryTrim;
-            allowHyprlandMonitorSitting = SaveLoadHandler.Instance.data.allowHyprlandMonitorSitting;
+            enableMonitorSitting = SaveLoadHandler.Instance.data.enableMonitorSitting;
             overrideRedirect = SaveLoadHandler.Instance.data.overrideRedirect;
             windowType = SaveLoadHandler.Instance.data.windowType;
             background.SetActive(true);
@@ -121,8 +121,8 @@ public class LinuxSpecificSettings : MonoBehaviour
         winTypeLabel.Text = stringTable.GetEntry("LSS_WINTYPE").GetLocalizedString();
         winTypeDesc.Text = stringTable.GetEntry("LSS_WINTYPE_TIP").GetLocalizedString();
         
-        ((Label)allowHyprlandMonitorSittingToggle.Child).Text = stringTable.GetEntry("LSS_HYPR_MS").GetLocalizedString();
-        allowHyprlandMonitorSittingDesc.Text = stringTable.GetEntry("LSS_HYPR_MS_TIP").GetLocalizedString();
+        ((Label)enableMonitorSittingToggle.Child).Text = stringTable.GetEntry("LSS_MONITOR_SIT").GetLocalizedString();
+        enableMonitorSittingDesc.Text = stringTable.GetEntry("LSS_MONITOR_SIT_TIP").GetLocalizedString();
 
         cancelBtn.Label = stringTable.GetEntry("CANCEL").GetLocalizedString();
         saveBtn.Label = stringTable.GetEntry("SAVE").GetLocalizedString();
@@ -223,15 +223,15 @@ public class LinuxSpecificSettings : MonoBehaviour
         winTypeDesc = CreateDescriptionLabel(winTypeDescText);
         cardBox.PackStart(winTypeDesc, false, false, 0);
         
-        allowHyprlandMonitorSittingToggle = new CheckButton(stringTable.GetEntry("LSS_HYPR_MS").GetLocalizedString()) {Active = SaveLoadHandler.Instance.data.allowHyprlandMonitorSitting, UseUnderline = false};
-        var allowHyprlandMonitorSittingDescText = stringTable.GetEntry("LSS_HYPR_MS_TIP").GetLocalizedString();
-        allowHyprlandMonitorSittingToggle.Accessible.Description = allowHyprlandMonitorSittingDescText;
-        ((Label)allowHyprlandMonitorSittingToggle.Child).Xalign = 0.0f;
-        ((Label)allowHyprlandMonitorSittingToggle.Child).Yalign = 0.5f;
-        cardBox.PackStart(allowHyprlandMonitorSittingToggle, false, false, 0);
+        enableMonitorSittingToggle = new CheckButton(stringTable.GetEntry("LSS_MONITOR_SIT").GetLocalizedString()) {Active = SaveLoadHandler.Instance.data.enableMonitorSitting, UseUnderline = false};
+        var enableMonitorSittingDescText = stringTable.GetEntry("LSS_MONITOR_SIT_TIP").GetLocalizedString();
+        enableMonitorSittingToggle.Accessible.Description = enableMonitorSittingDescText;
+        ((Label)enableMonitorSittingToggle.Child).Xalign = 0.0f;
+        ((Label)enableMonitorSittingToggle.Child).Yalign = 0.5f;
+        cardBox.PackStart(enableMonitorSittingToggle, false, false, 0);
         
-        allowHyprlandMonitorSittingDesc = CreateDescriptionLabel(allowHyprlandMonitorSittingDescText);
-        cardBox.PackStart(allowHyprlandMonitorSittingDesc, false, false, 0);
+        enableMonitorSittingDesc = CreateDescriptionLabel(enableMonitorSittingDescText);
+        cardBox.PackStart(enableMonitorSittingDesc, false, false, 0);
         
         overrideRedirectToggle = new CheckButton(stringTable.GetEntry("LSS_OVRR").GetLocalizedString()) {Active = SaveLoadHandler.Instance.data.overrideRedirect, UseUnderline = false};
         var overrideRedirectDescText = stringTable.GetEntry("LSS_OVRR_TIP").GetLocalizedString();
@@ -260,7 +260,7 @@ public class LinuxSpecificSettings : MonoBehaviour
             SaveLoadHandler.Instance.data.useLegacyMoveResizeCalls = legacyMoveToggle.Active;
             SaveLoadHandler.Instance.data.enableAutoMemoryTrim = memTrimToggle.Active;
             SaveLoadHandler.Instance.data.windowType = (WindowType)winTypeCombo.Active;
-            SaveLoadHandler.Instance.data.allowHyprlandMonitorSitting = allowHyprlandMonitorSittingToggle.Active;
+            SaveLoadHandler.Instance.data.enableMonitorSitting = enableMonitorSittingToggle.Active;
             SaveLoadHandler.Instance.data.overrideRedirect = overrideRedirectToggle.Active;
             FindFirstObjectByType<SettingsHandlerToggles>().ApplySettings();
             SaveLoadHandler.Instance.SaveToDisk();
@@ -381,9 +381,9 @@ public class LinuxSpecificSettings : MonoBehaviour
         
         GUILayout.Space(10f);
         
-        allowHyprlandMonitorSitting = GUILayout.Toggle(allowHyprlandMonitorSitting, stringTable.GetEntry("LSS_HYPR_MS").GetLocalizedString());
+        enableMonitorSitting = GUILayout.Toggle(enableMonitorSitting, stringTable.GetEntry("LSS_MONITOR_SIT").GetLocalizedString());
 
-        GUILayout.Label(stringTable.GetEntry("LSS_HYPR_MS_TIP").GetLocalizedString());
+        GUILayout.Label(stringTable.GetEntry("LSS_MONITOR_SIT_TIP").GetLocalizedString());
         
         GUILayout.Space(10f);
         
@@ -405,7 +405,7 @@ public class LinuxSpecificSettings : MonoBehaviour
             SaveLoadHandler.Instance.data.useLegacyMoveResizeCalls = useLegacyMoveResizeCalls;
             SaveLoadHandler.Instance.data.enableAutoMemoryTrim = enableAutoMemoryTrim;
             SaveLoadHandler.Instance.data.windowType = windowType;
-            SaveLoadHandler.Instance.data.allowHyprlandMonitorSitting = allowHyprlandMonitorSitting;
+            SaveLoadHandler.Instance.data.enableMonitorSitting = enableMonitorSitting;
             SaveLoadHandler.Instance.data.overrideRedirect = overrideRedirect;
             FindFirstObjectByType<SettingsHandlerToggles>().ApplySettings();
             SaveLoadHandler.Instance.SaveToDisk();

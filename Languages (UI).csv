@@ -591,21 +591,21 @@ If unsure, leave it normal."
 "LSS_WINTYPE_DOCK",107788836884570112,"Dock","Dock","Dock","Dock","程序钨","Dock","Dock","Dock","Dock","Dock","Dock","Dock","Dock"
 "CANCEL",107789566945124352,"Cancel","Cancel","Cancel","Cancel","取消","Cancel","Cancel","Cancel","Cancel","Cancel","Cancel","Cancel","Cancel"
 "LSS_WINTYPE_DESKTOP",133155393819766784,"Desktop","Desktop","Desktop","Desktop","桌面","Desktop","Desktop","Desktop","Desktop","Desktop","Desktop","Desktop","Desktop"
-"LSS_HYPR_MS",141664102742867968,"Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)","启用屏幕久坐（Hyprland）","Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)","Enable Screen Sitting (Hyprland)"
-"LSS_HYPR_MS_TIP",141664176348708864,"Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","允许宠物显示在屏幕底部。
+"LSS_MONITOR_SIT",141664102742867968,"Enable Monitor Sitting","Enable Monitor Sitting","Enable Monitor Sitting","Enable Monitor Sitting","启用屏幕久坐","Enable Monitor Sitting","Enable Monitor Sitting","Enable Monitor Sitting","Enable Monitor Sitting","Enable Monitor Sitting","Enable Monitor Sitting","Enable Monitor Sitting","Enable Monitor Sitting"
+"LSS_MONITOR_SIT_TIP",141664176348708864,"Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","允许宠物显示在屏幕底部。
 如果你的电脑没有底部 Dock 栏或任务栏，此功能非常有用。","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
-Useful if your setup has now bottom dock or taskbar."
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar.","Allows the Avatar to sit on the bottom of the screen.
+Useful if your setup has no bottom dock or taskbar."
 "LIGHT_DESKTOP_COL",176634849360044032,"Follow Desktop Color","Follow Desktop Color","Follow Desktop Color","Follow Desktop Color","跟随桌面颜色","Follow Desktop Color","Follow Desktop Color","Follow Desktop Color","Follow Desktop Color","Follow Desktop Color","Follow Desktop Color","Follow Desktop Color","Follow Desktop Color"
 "LSS_WINTYPE_BORDERED",178612646722887680,"Bordered","Bordered","Bordered","Bordered","有边框","Bordered","Bordered","Bordered","Bordered","Bordered","Bordered","Bordered","Bordered"
 "LSS_OVRR",207047213309210624,"Enable override_redirect window attribute","Enable override_redirect window attribute","Enable override_redirect window attribute","Enable override_redirect window attribute","启用 override_redirect 窗口属性","Enable override_redirect window attribute","Enable override_redirect window attribute","Enable override_redirect window attribute","Enable override_redirect window attribute","Enable override_redirect window attribute","Enable override_redirect window attribute","Enable override_redirect window attribute","Enable override_redirect window attribute"

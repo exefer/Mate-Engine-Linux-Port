@@ -257928,7 +257928,7 @@ MonoBehaviour:
     verboseDiscordRPCLog: 0
     windowType: 0
     ollamaModel: gemma3:4b
-    allowHyprlandMonitorSitting: 0
+    enableMonitorSitting: 0
     alarms: []
     timers: []
   safeMode: 0
