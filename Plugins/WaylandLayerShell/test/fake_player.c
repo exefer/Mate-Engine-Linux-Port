@@ -118,6 +118,69 @@ int main(void)
     ml_set_cursor(1); frames(3);           /* default */
     ml_set_topmost(0); frames(5);
     ml_set_topmost(1); frames(5);
+
+    int64_t handles[8];
+    int wn = 0, client = -1;
+    int cpid = 0, cx = 0, cy = 0, cw = 0, ch = 0, cflags = 0;
+    char cls[64] = {0};
+    for (int tries = 0; tries < 50 && client < 0; tries++) {
+        wn = ml_window_list(handles, 8);
+        for (int i = 0; i < wn; i++) {
+            cls[0] = '\0';
+            if (!ml_window_info(handles[i], &cpid, &cx, &cy, &cw, &ch, &cflags))
+                continue;
+            ml_window_class(handles[i], cls, sizeof cls);
+            if (!strcmp(cls, "mateengine-test-client")) { client = i; break; }
+        }
+        if (client < 0) usleep(20000);
+    }
+    printf("      %d compositor window(s), client %s\n", wn,
+           client >= 0 ? "found" : "missing");
+    CHECK(client >= 0, "niri IPC reports a client window");
+    CHECK(client >= 0 && cpid > 0 && cw == 300 && ch == 200 &&
+          (cflags & ML_WIN_VISIBLE) && !(cflags & ML_WIN_DOCK),
+          "niri IPC client geometry and flags");
+
+    ml_set_monitor_sitting(1);
+    int dx = 0, dy = 0, dw = 0, dh = 0, dflags = 0, dock = -1;
+    int64_t dock_handle = 0;
+    for (int tries = 0; tries < 50 && dock < 0; tries++) {
+        wn = ml_window_list(handles, 8);
+        for (int i = 0; i < wn; i++) {
+            cls[0] = '\0';
+            if (!ml_window_info(handles[i], NULL, &dx, &dy, &dw, &dh, &dflags))
+                continue;
+            ml_window_class(handles[i], cls, sizeof cls);
+            if (!strcmp(cls, "mateengine-dock") && (dflags & ML_WIN_DOCK)) {
+                dock = i;
+                dock_handle = handles[i];
+                break;
+            }
+        }
+        if (dock < 0) usleep(20000);
+    }
+    printf("      %d compositor window(s), dock %s\n", wn,
+           dock >= 0 ? "found" : "missing");
+    CHECK(dock >= 0 && dock_handle != 0 && dock_handle != 1,
+          "niri IPC reports synthetic monitor dock");
+    CHECK(dock >= 0 && dx == 0 && dy == exp_h - 2 && dw == exp_w && dh == 100 &&
+          (dflags & ML_WIN_VISIBLE), "synthetic dock geometry");
+    cls[0] = '\0';
+    if (dock >= 0) ml_window_class(dock_handle, cls, sizeof cls);
+    CHECK(!strcmp(cls, "mateengine-dock"), "synthetic dock class");
+    ml_set_monitor_sitting(0);
+
+    int sample_rect[] = { 400, 290, 300, 300 };
+    float rgb[3] = { 0, 0, 0 };
+    int sampled = 0;
+    for (int i = 0; i < 100 && !sampled; i++) {
+        sampled = ml_screen_sample(sample_rect, 1, rgb);
+        if (!sampled) usleep(10000);
+    }
+    printf("      sampled %d: %.2f %.2f %.2f\n", sampled, rgb[0], rgb[1], rgb[2]);
+    CHECK(sampled, "screen capture completes");
+    CHECK(sampled && rgb[0] > 0.75f && rgb[1] < 0.2f && rgb[2] < 0.2f,
+          "screen capture sees the red surface");
     CHECK(wl_display_get_error(dpy) == 0, "no protocol errors");
 
     if (getenv("SHOT")) { frames(3); if (system(getenv("SHOT"))) failures++; }
