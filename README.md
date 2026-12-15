@@ -63,10 +63,11 @@ Yeah, it takes a bit to load everything, that’s expected.
 Run `build.sh` script under project root in a terminal, then wait until command exits. This way of building is only used to debug & build quickly, and you may see some abnormal behaviours in builds.
 
 ### Native Wayland mode (experimental)
-Run `mateengine --layer-shell` (or set `MATE_LAYER_SHELL=1`) to draw the avatar on a `wlr-layer-shell` surface instead of going through XWayland. It needs a compositor with that protocol, such as niri, Sway or Hyprland. GNOME does not support it. It also needs `libwayland-client` 1.20 or newer. Building from source additionally needs `gcc`, `make`, `libwayland-dev` (with `wayland-scanner`), `wayland-protocols` 1.32 or newer and `libvulkan-dev`.
+Run `mateengine --layer-shell` (or set `MATE_LAYER_SHELL=1`) to draw the avatar on a `wlr-layer-shell` surface instead of going through XWayland. It needs a compositor with that protocol, such as niri, Sway or Hyprland. GNOME does not support it. It also needs `libwayland-client` 1.20 or newer. Building from source additionally needs `gcc`, `make`, `libwayland-dev` (with `wayland-scanner`), `wayland-protocols` 1.32 or newer, `libcjson-dev` and `libvulkan-dev`.
 
 It uses Unity's experimental `-force-wayland` player mode. Limitations:
-- No window sitting, dock sitting or ambient screen colors: Wayland does not expose other windows or the screen to clients.
+- Window and dock sitting use compositor IPC on Hyprland, Sway and niri. Other compositors do not expose their windows, and niri only reports geometry for windows that have a workspace-view position (tiled windows are skipped on versions that omit it). Hyprland exposes layer-shell docks; on Sway and niri, enabling the monitor-sitting option adds a synthetic dock at the bottom of each monitor.
+- Ambient screen colors use screen capture through `wlr-screencopy`, falling back to `ext-image-copy-capture`. Compositors with neither protocol keep ambient colors off.
 - The avatar stays on one monitor. Choose it with `MATE_LAYER_OUTPUT=DP-1`.
 - "Always on top" off puts the avatar *behind* normal windows; on, it uses the overlay layer, which also covers panels.
 - Outside Hyprland, the cursor position is only known while it is over the avatar, so eye tracking stops following elsewhere.
