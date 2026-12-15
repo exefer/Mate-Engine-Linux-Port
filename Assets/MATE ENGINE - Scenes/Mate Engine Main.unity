@@ -257928,7 +257928,6 @@ MonoBehaviour:
     verboseDiscordRPCLog: 0
     windowType: 0
     ollamaModel: gemma3:4b
-    useKWinApi: 0
     allowHyprlandMonitorSitting: 0
     alarms: []
     timers: []

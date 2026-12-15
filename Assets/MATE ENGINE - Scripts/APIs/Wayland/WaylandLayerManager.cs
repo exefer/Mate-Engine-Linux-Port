@@ -14,7 +14,7 @@ using UnityEngine.Rendering;
 /// libmatelayer.so (Plugins/WaylandLayerShell), which launch.sh preloads.
 /// Wayland hides other clients' windows, so window enumeration returns nothing.
 /// </summary>
-public class WaylandLayerManager : IWindowManagerImplementation
+public class WaylandLayerManager
 {
     private const string Lib = "libmatelayer.so";
 
@@ -341,9 +341,4 @@ public class WaylandLayerManager : IWindowManagerImplementation
     public bool IsDesktop(IntPtr window) => false;
     public bool IsDock(IntPtr window) => false;
     public string GetClassName(IntPtr window) => "";
-    public void HideFromTaskbar(bool reallyHide) { }   // layer surfaces are never listed
-    public void SetWindowBorderless(bool value) { }    // layer surfaces have no decorations
-    public void SetWindowType(WindowType type) { }
-    public void SetXUnityWindow(IntPtr unityWindow) { }
-    public void SetSnapedWindow(IntPtr window) { }
 }

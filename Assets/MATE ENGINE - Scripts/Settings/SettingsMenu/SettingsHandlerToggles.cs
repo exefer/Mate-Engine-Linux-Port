@@ -237,7 +237,6 @@ public class SettingsHandlerToggles : MonoBehaviour
         data.useLegacyMoveResizeCalls = false;
         data.verboseDiscordRPCLog = false;
         data.windowType = WindowType.Normal;
-        data.useKWinApi = false;
         data.allowHyprlandMonitorSitting = false;
         data.overrideRedirect = false;
         

@@ -18,7 +18,6 @@ public class LinuxSpecificSettings : MonoBehaviour
     
     private bool useLegacyMoveResizeCalls;
     private bool enableAutoMemoryTrim;
-    private bool forceKWin;
     private bool allowHyprlandMonitorSitting;
     private bool overrideRedirect;
     private WindowType windowType;
@@ -39,8 +38,6 @@ public class LinuxSpecificSettings : MonoBehaviour
     private Label winTypeLabel;
     private ComboBox winTypeCombo;
     private Label winTypeDesc;
-    private CheckButton forceKWinToggle;
-    private Label forceKWinDesc;
     private CheckButton allowHyprlandMonitorSittingToggle;
     private Label allowHyprlandMonitorSittingDesc;
     private CheckButton overrideRedirectToggle;
@@ -78,7 +75,6 @@ public class LinuxSpecificSettings : MonoBehaviour
         {
             useLegacyMoveResizeCalls = SaveLoadHandler.Instance.data.useLegacyMoveResizeCalls;
             enableAutoMemoryTrim = SaveLoadHandler.Instance.data.enableAutoMemoryTrim;
-            forceKWin = SaveLoadHandler.Instance.data.useKWinApi;
             allowHyprlandMonitorSitting = SaveLoadHandler.Instance.data.allowHyprlandMonitorSitting;
             overrideRedirect = SaveLoadHandler.Instance.data.overrideRedirect;
             windowType = SaveLoadHandler.Instance.data.windowType;
@@ -125,9 +121,6 @@ public class LinuxSpecificSettings : MonoBehaviour
         winTypeLabel.Text = stringTable.GetEntry("LSS_WINTYPE").GetLocalizedString();
         winTypeDesc.Text = stringTable.GetEntry("LSS_WINTYPE_TIP").GetLocalizedString();
         
-        ((Label)forceKWinToggle.Child).Text = stringTable.GetEntry("LSS_KWIN").GetLocalizedString();
-        forceKWinDesc.Text = stringTable.GetEntry("LSS_KWIN_TIP").GetLocalizedString();
-
         ((Label)allowHyprlandMonitorSittingToggle.Child).Text = stringTable.GetEntry("LSS_HYPR_MS").GetLocalizedString();
         allowHyprlandMonitorSittingDesc.Text = stringTable.GetEntry("LSS_HYPR_MS_TIP").GetLocalizedString();
 
@@ -230,16 +223,6 @@ public class LinuxSpecificSettings : MonoBehaviour
         winTypeDesc = CreateDescriptionLabel(winTypeDescText);
         cardBox.PackStart(winTypeDesc, false, false, 0);
         
-        forceKWinToggle = new CheckButton(stringTable.GetEntry("LSS_KWIN").GetLocalizedString()) {Active = SaveLoadHandler.Instance.data.useKWinApi, UseUnderline = false};
-        var forceKWinDescText = stringTable.GetEntry("LSS_KWIN_TIP").GetLocalizedString();
-        forceKWinToggle.Accessible.Description = forceKWinDescText;
-        ((Label)forceKWinToggle.Child).Xalign = 0.0f;
-        ((Label)forceKWinToggle.Child).Yalign = 0.5f;
-        cardBox.PackStart(forceKWinToggle, false, false, 0);
-        
-        forceKWinDesc = CreateDescriptionLabel(forceKWinDescText);
-        cardBox.PackStart(forceKWinDesc, false, false, 0);
-
         allowHyprlandMonitorSittingToggle = new CheckButton(stringTable.GetEntry("LSS_HYPR_MS").GetLocalizedString()) {Active = SaveLoadHandler.Instance.data.allowHyprlandMonitorSitting, UseUnderline = false};
         var allowHyprlandMonitorSittingDescText = stringTable.GetEntry("LSS_HYPR_MS_TIP").GetLocalizedString();
         allowHyprlandMonitorSittingToggle.Accessible.Description = allowHyprlandMonitorSittingDescText;
@@ -252,7 +235,7 @@ public class LinuxSpecificSettings : MonoBehaviour
         
         overrideRedirectToggle = new CheckButton(stringTable.GetEntry("LSS_OVRR").GetLocalizedString()) {Active = SaveLoadHandler.Instance.data.overrideRedirect, UseUnderline = false};
         var overrideRedirectDescText = stringTable.GetEntry("LSS_OVRR_TIP").GetLocalizedString();
-        forceKWinToggle.Accessible.Description = overrideRedirectDescText;
+        overrideRedirectToggle.Accessible.Description = overrideRedirectDescText;
         ((Label)overrideRedirectToggle.Child).Xalign = 0.0f;
         ((Label)overrideRedirectToggle.Child).Yalign = 0.5f;
         cardBox.PackStart(overrideRedirectToggle, false, false, 0);
@@ -277,7 +260,6 @@ public class LinuxSpecificSettings : MonoBehaviour
             SaveLoadHandler.Instance.data.useLegacyMoveResizeCalls = legacyMoveToggle.Active;
             SaveLoadHandler.Instance.data.enableAutoMemoryTrim = memTrimToggle.Active;
             SaveLoadHandler.Instance.data.windowType = (WindowType)winTypeCombo.Active;
-            SaveLoadHandler.Instance.data.useKWinApi = forceKWinToggle.Active;
             SaveLoadHandler.Instance.data.allowHyprlandMonitorSitting = allowHyprlandMonitorSittingToggle.Active;
             SaveLoadHandler.Instance.data.overrideRedirect = overrideRedirectToggle.Active;
             FindFirstObjectByType<SettingsHandlerToggles>().ApplySettings();
@@ -399,12 +381,6 @@ public class LinuxSpecificSettings : MonoBehaviour
         
         GUILayout.Space(10f);
         
-        forceKWin = GUILayout.Toggle(forceKWin, stringTable.GetEntry("LSS_KWIN").GetLocalizedString());
-
-        GUILayout.Label(stringTable.GetEntry("LSS_KWIN_TIP").GetLocalizedString());
-        
-        GUILayout.Space(10f);
-        
         allowHyprlandMonitorSitting = GUILayout.Toggle(allowHyprlandMonitorSitting, stringTable.GetEntry("LSS_HYPR_MS").GetLocalizedString());
 
         GUILayout.Label(stringTable.GetEntry("LSS_HYPR_MS_TIP").GetLocalizedString());
@@ -428,7 +404,6 @@ public class LinuxSpecificSettings : MonoBehaviour
         {
             SaveLoadHandler.Instance.data.useLegacyMoveResizeCalls = useLegacyMoveResizeCalls;
             SaveLoadHandler.Instance.data.enableAutoMemoryTrim = enableAutoMemoryTrim;
-            SaveLoadHandler.Instance.data.useKWinApi = forceKWin;
             SaveLoadHandler.Instance.data.windowType = windowType;
             SaveLoadHandler.Instance.data.allowHyprlandMonitorSitting = allowHyprlandMonitorSitting;
             SaveLoadHandler.Instance.data.overrideRedirect = overrideRedirect;

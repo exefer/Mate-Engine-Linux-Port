@@ -192,7 +192,6 @@ public class SaveLoadHandler : MonoBehaviour
         public bool verboseDiscordRPCLog = false;
         public WindowType windowType = WindowType.Normal;
         public string ollamaModel = string.Empty;
-        public bool useKWinApi = false;
         public bool allowHyprlandMonitorSitting = false;
         public bool overrideRedirect = false;
 
