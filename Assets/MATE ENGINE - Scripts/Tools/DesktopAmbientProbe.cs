@@ -67,6 +67,8 @@ public class DesktopAmbientProbe : MonoBehaviour
 
     float nextTick;
     static readonly Vector3 DefaultHsv = new Vector3(0f, 0f, 1f);
+    readonly int[] waylandRects = new int[16];
+    readonly float[] waylandRgb = new float[12];
     Vector3 hsvTop = DefaultHsv;
     Vector3 hsvBot = DefaultHsv;
     Vector3 hsvLeft = DefaultHsv;
@@ -136,7 +138,13 @@ public class DesktopAmbientProbe : MonoBehaviour
     void CaptureAndAnalyze()
     {
         var wm = WindowManager.Instance;
-        if (wm == null || wm.Display == IntPtr.Zero) return;
+        if (wm == null) return;
+        if (wm.IsWaylandLayer)
+        {
+            CaptureAndAnalyzeWayland(wm);
+            return;
+        }
+        if (wm.Display == IntPtr.Zero) return;
 
         bool haveWnd = wm.GetWindowRect(out var wr);
         
@@ -149,6 +157,50 @@ public class DesktopAmbientProbe : MonoBehaviour
 
         SetHSVTargets(AvgColor(topRect), AvgColor(botRect), 
             AvgColor(leftRect), AvgColor(rightRect));
+    }
+
+    void CaptureAndAnalyzeWayland(WindowManager wm)
+    {
+        var monitors = wm.GetAllMonitors();
+        if (monitors.Count == 0) return;
+
+        int minX = int.MaxValue, minY = int.MaxValue;
+        int maxX = int.MinValue, maxY = int.MinValue;
+        foreach (var mon in monitors.Values)
+        {
+            if (mon.width <= 0 || mon.height <= 0) continue;
+            minX = Mathf.Min(minX, mon.xMin);
+            minY = Mathf.Min(minY, mon.yMin);
+            maxX = Mathf.Max(maxX, mon.xMax);
+            maxY = Mathf.Max(maxY, mon.yMax);
+        }
+        if (maxX <= minX || maxY <= minY) return;
+
+        bool haveWnd = wm.GetWindowRect(out var wr);
+        CalculateSampleRects(maxX - minX, maxY - minY,
+            wr.x - minX, wr.y - minY, wr.width, wr.height,
+            bandThicknessPx, excludeMarginPx, haveWnd,
+            out var topRect, out var botRect, out var leftRect, out var rightRect);
+
+        int n = 0;
+        void Put(RectInt r)
+        {
+            waylandRects[n++] = r.x + minX;
+            waylandRects[n++] = r.y + minY;
+            waylandRects[n++] = r.width;
+            waylandRects[n++] = r.height;
+        }
+        Put(topRect);
+        Put(botRect);
+        Put(leftRect);
+        Put(rightRect);
+
+        if (!WaylandLayerManager.TrySampleScreen(waylandRects, 4, waylandRgb)) return;
+        SetHSVTargets(
+            new Color(waylandRgb[0], waylandRgb[1], waylandRgb[2], 1f),
+            new Color(waylandRgb[3], waylandRgb[4], waylandRgb[5], 1f),
+            new Color(waylandRgb[6], waylandRgb[7], waylandRgb[8], 1f),
+            new Color(waylandRgb[9], waylandRgb[10], waylandRgb[11], 1f));
     }
     
     void CalculateSampleRects(int screenW, int screenH, int wx0, int wy0, int winW, int winH, 

@@ -1,8 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.IO;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using Unity.Collections;
@@ -12,11 +10,17 @@ using UnityEngine.Rendering;
 /// <summary>
 /// Window backend for native Wayland via wlr-layer-shell. The layer surface itself is created by
 /// libmatelayer.so (Plugins/WaylandLayerShell), which launch.sh preloads.
-/// Wayland hides other clients' windows, so window enumeration returns nothing.
+/// Other windows, docks and screen colors come from the shim's compositor IPC and screen capture.
 /// </summary>
 public class WaylandLayerManager
 {
     private const string Lib = "libmatelayer.so";
+
+    private const int WinVisible = 1;
+    private const int WinFullscreen = 2;
+    private const int WinMaximized = 4;
+    private const int WinDesktop = 8;
+    private const int WinDock = 16;
 
     [DllImport(Lib)] private static extern int ml_is_active();
     [DllImport(Lib)] private static extern void ml_set_position(int x, int y);
@@ -31,6 +35,16 @@ public class WaylandLayerManager
     [DllImport(Lib)] private static extern uint ml_get_buttons();
     [DllImport(Lib)] private static extern int ml_monitor_count();
     [DllImport(Lib)] private static extern int ml_get_monitor(int index, out int x, out int y, out int w, out int h);
+    [DllImport(Lib)] private static extern int ml_window_count();
+    [DllImport(Lib)] private static extern int ml_window_list([Out] long[] handles, int max);
+    [DllImport(Lib)] private static extern int ml_window_info(long handle, out int pid,
+            out int x, out int y, out int w, out int h, out int flags);
+    [DllImport(Lib)] private static extern int ml_window_class(long handle, [Out] byte[] buf, int len);
+    [DllImport(Lib)] private static extern void ml_set_monitor_sitting(int enabled);
+    [DllImport(Lib)] private static extern int ml_global_cursor(out int x, out int y);
+    [DllImport(Lib)] private static extern int ml_screen_sample(int[] rects, int count, float[] rgb);
+
+    private static readonly int OwnPid = System.Diagnostics.Process.GetCurrentProcess().Id;
 
     // wp_cursor_shape_device_v1.shape
     public const int CursorDefault = 1;
@@ -43,7 +57,12 @@ public class WaylandLayerManager
         if (Environment.GetEnvironmentVariable("MATE_LAYER_SHELL") != "1") return null;
         try
         {
-            if (ml_is_active() != 0) return new WaylandLayerManager();
+            if (ml_is_active() != 0)
+            {
+                var manager = new WaylandLayerManager();
+                manager.EnsureAvatarSurfaceSize();
+                return manager;
+            }
             Debug.LogError("Layer-shell mode requested, but the compositor did not provide a layer surface.");
         }
         catch (DllNotFoundException e)
@@ -78,34 +97,72 @@ public class WaylandLayerManager
         return new Vector2Int(x, y);
     }
 
+    /// <summary>
+    /// The avatar turns sideways while sitting on a window, so a narrow surface would
+    /// cut the pose off at the buffer edge. Keep the rendered surface at least square;
+    /// the camera keeps the same vertical framing, so the avatar does not change size.
+    /// </summary>
+    private static Vector2Int ExpandSurfaceSize(Vector2Int size)
+    {
+        if (size.x < size.y) size.x = size.y;
+        return size;
+    }
+
+    private void EnsureAvatarSurfaceSize()
+    {
+        ml_get_size(out var w, out var h);
+        if (w > 0 && h > 0) SetWindowSize(new Vector2Int(w, h));
+    }
+
     public void SetWindowSize(Vector2Int size)
     {
         if (size.x <= 0 || size.y <= 0) return;
+        size = ExpandSurfaceSize(size);
+        ml_get_size(out var curW, out var curH);
+        if (curW == size.x && curH == size.y) return;
+        if (!_dragging)
+        {
+            var pos = GetWindowPosition();
+            ml_set_position(pos.x + (curW - size.x) / 2, pos.y + (curH - size.y) / 2);
+        }
         Screen.SetResolution(size.x, size.y, FullScreenMode.Windowed);
         ml_set_size(size.x, size.y);
     }
 
     public Vector2Int GetWindowSize(IntPtr window)
     {
-        ml_get_size(out var w, out var h);
-        return new Vector2Int(w, h);
+        if (window == IntPtr.Zero || window == WindowManager.Instance.UnityWindow)
+        {
+            ml_get_size(out var w, out var h);
+            return new Vector2Int(w, h);
+        }
+        if (GetInfo(window, out _, out _, out _, out var iw, out var ih, out _))
+            return new Vector2Int(iw, ih);
+        return Vector2Int.zero;
     }
 
     public bool GetWindowRect(IntPtr window, out RectInt rect)
     {
         rect = new RectInt();
-        if (window != IntPtr.Zero && window != WindowManager.Instance.UnityWindow) return false;
-        var pos = GetWindowPosition();
-        var size = GetWindowSize(window);
-        rect = new RectInt(pos.x, pos.y, size.x, size.y);
+        if (window == IntPtr.Zero || window == WindowManager.Instance.UnityWindow)
+        {
+            var pos = GetWindowPosition();
+            var size = GetWindowSize(window);
+            rect = new RectInt(pos.x, pos.y, size.x, size.y);
+            return true;
+        }
+        if (!GetInfo(window, out _, out var x, out var y, out var w, out var h, out _))
+            return false;
+        rect = new RectInt(x, y, w, h);
         return true;
     }
 
     public Vector2Int GetMousePosition()
     {
-        // Wayland only reports the pointer while it is over us. Hyprland's IPC fills the gap.
-        if (ml_get_pointer(out var x, out var y) == 0 && TryHyprlandCursor(out var global))
-            return global;
+        // Wayland only reports the pointer while it is over us. The shim fills the gap via IPC.
+        if (ml_get_pointer(out var x, out var y) == 0 &&
+            ml_global_cursor(out var gx, out var gy) != 0)
+            return new Vector2Int(gx, gy);
         return new Vector2Int(x, y);
     }
 
@@ -115,30 +172,9 @@ public class WaylandLayerManager
         return bit >= 0 && bit < 3 && (ml_get_buttons() & (1u << bit)) != 0;
     }
 
-    private static bool TryHyprlandCursor(out Vector2Int position)
-    {
-        position = default;
-        var signature = Environment.GetEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
-        var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-        if (string.IsNullOrEmpty(signature) || string.IsNullOrEmpty(runtime)) return false;
-        try
-        {
-            using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            socket.ReceiveTimeout = socket.SendTimeout = 20;
-            socket.Connect(new UnixDomainSocketEndPoint(Path.Combine(runtime, "hypr", signature, ".socket.sock")));
-            socket.Send(Encoding.ASCII.GetBytes("cursorpos"));
-            var buffer = new byte[64];
-            var parts = Encoding.ASCII.GetString(buffer, 0, socket.Receive(buffer)).Split(',');
-            if (parts.Length != 2 || !int.TryParse(parts[0], out var x) || !int.TryParse(parts[1], out var y))
-                return false;
-            position = new Vector2Int(x, y);
-            return true;
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
+    /// <summary>Samples the average color of global-desktop rects. Calls are pipelined by the shim.</summary>
+    public static bool TrySampleScreen(int[] rects, int count, float[] rgb)
+        => ml_screen_sample(rects, count, rgb) != 0;
 
     public List<(IntPtr Id, RectInt Rect)> GetAllMonitors()
     {
@@ -201,6 +237,8 @@ public class WaylandLayerManager
 
             int w = Screen.width, h = Screen.height;
             if (w < 2 || h < 2) continue;
+            ml_get_size(out int surfaceW, out int surfaceH);
+            if (surfaceW != w || surfaceH != h) continue;   // wait for a resize to finish
 
             int scale = InputScale(w, h);
             if (_inputFull == null || _inputFull.width != w || _inputFull.height != h || _inputScale != scale)
@@ -221,7 +259,6 @@ public class WaylandLayerManager
             yield return new WaitUntil(() => request.done);
             if (request.hasError || _dragging) continue;
 
-            ml_get_size(out int surfaceW, out int surfaceH);
             BuildRects(request.GetData<Color32>(), request.width, request.height,
                     surfaceW, surfaceH, rects);
 
@@ -330,15 +367,101 @@ public class WaylandLayerManager
         }
     }
 
-    // Everything below needs knowledge of other clients' windows, which Wayland does not expose.
-    public int GetWindowPid(IntPtr window) => -1;
-    public List<IntPtr> FindWindowsByPid(int targetPid) => new() { (IntPtr)1 };
-    public List<IntPtr> GetAllWindows() => new();
-    public List<IntPtr> GetClientStackingList() => new();
-    public bool IsWindowVisible(IntPtr window) => window == WindowManager.Instance.UnityWindow;
-    public bool IsWindowFullscreen(IntPtr window) => false;
-    public bool IsWindowMaximized(IntPtr window) => false;
-    public bool IsDesktop(IntPtr window) => false;
-    public bool IsDock(IntPtr window) => false;
-    public string GetClassName(IntPtr window) => "";
+    private static void SyncMonitorSitting()
+    {
+        bool enabled = false;
+        var s = SaveLoadHandler.Instance;
+        if (s != null && s.data != null) enabled = s.data.allowHyprlandMonitorSitting;
+        ml_set_monitor_sitting(enabled ? 1 : 0);
+    }
+
+    private static List<IntPtr> GetWindowHandles()
+    {
+        SyncMonitorSitting();
+        int count = ml_window_count();
+        var result = new List<IntPtr>();
+        if (count <= 0) return result;
+        int cap = count + 8;
+        while (true)
+        {
+            var buf = new long[cap];
+            int n = ml_window_list(buf, cap);
+            if (n < cap || cap >= 4096)
+            {
+                for (int i = 0; i < n; i++) result.Add(new IntPtr(buf[i]));
+                return result;
+            }
+            cap *= 2;
+        }
+    }
+
+    private static bool GetInfo(IntPtr window, out int pid, out int x, out int y,
+            out int w, out int h, out int flags)
+    {
+        pid = -1; x = y = w = h = flags = 0;
+        if (window == IntPtr.Zero) return false;
+        return ml_window_info(window.ToInt64(), out pid, out x, out y, out w, out h, out flags) != 0;
+    }
+
+    public int GetWindowPid(IntPtr window)
+    {
+        if (window == WindowManager.Instance.UnityWindow) return OwnPid;
+        return GetInfo(window, out var pid, out _, out _, out _, out _, out _) ? pid : -1;
+    }
+
+    public List<IntPtr> FindWindowsByPid(int targetPid)
+    {
+        var result = new List<IntPtr>();
+        if (targetPid == OwnPid) result.Add(WindowManager.Instance.UnityWindow);
+        foreach (var window in GetWindowHandles())
+            if (GetInfo(window, out var pid, out _, out _, out _, out _, out _) && pid == targetPid)
+                result.Add(window);
+        return result;
+    }
+
+    public List<IntPtr> GetAllWindows() => GetWindowHandles();
+
+    public List<IntPtr> GetClientStackingList() => GetWindowHandles();
+
+    public bool IsWindowVisible(IntPtr window)
+    {
+        if (window == WindowManager.Instance.UnityWindow) return true;
+        if (window == IntPtr.Zero) return false;
+        return GetInfo(window, out _, out _, out _, out _, out _, out var flags) && (flags & WinVisible) != 0;
+    }
+
+    public bool IsWindowFullscreen(IntPtr window)
+    {
+        if (window == WindowManager.Instance.UnityWindow) return false;
+        return GetInfo(window, out _, out _, out _, out _, out _, out var flags) && (flags & WinFullscreen) != 0;
+    }
+
+    public bool IsWindowMaximized(IntPtr window)
+    {
+        if (window == WindowManager.Instance.UnityWindow) return false;
+        return GetInfo(window, out _, out _, out _, out _, out _, out var flags) && (flags & WinMaximized) != 0;
+    }
+
+    public bool IsDesktop(IntPtr window)
+    {
+        if (window == WindowManager.Instance.UnityWindow) return false;
+        return GetInfo(window, out _, out _, out _, out _, out _, out var flags) && (flags & WinDesktop) != 0;
+    }
+
+    public bool IsDock(IntPtr window)
+    {
+        if (window == WindowManager.Instance.UnityWindow) return false;
+        return GetInfo(window, out _, out _, out _, out _, out _, out var flags) && (flags & WinDock) != 0;
+    }
+
+    public string GetClassName(IntPtr window)
+    {
+        if (window == WindowManager.Instance.UnityWindow) return "";
+        var buf = new byte[128];
+        int n = ml_window_class(window.ToInt64(), buf, buf.Length);
+        if (n <= 0) return "";
+        if (n > buf.Length - 1) n = buf.Length - 1;
+        return Encoding.UTF8.GetString(buf, 0, n);
+    }
+
 }

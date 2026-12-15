@@ -77,8 +77,9 @@ public class AvatarHideHandler : MonoBehaviour
             if (anchorLeftDesk < 0) anchorLeftDesk = wrCur.x + Math.Max(1, wrCur.width / 2);
             if (anchorRightDesk < 0) anchorRightDesk = wrCur.x + Math.Max(1, wrCur.width / 2);
 
-            bool nearLeft = anchorLeftDesk - mon.x <= Math.Max(1, snapThresholdPx);
-            bool nearRight = mon.x + mon.width - anchorRightDesk <= Math.Max(1, snapThresholdPx);
+            bool monitorValid = mon.width > 0 && mon.height > 0;
+            bool nearLeft = monitorValid && anchorLeftDesk - mon.x <= Math.Max(1, snapThresholdPx);
+            bool nearRight = monitorValid && mon.x + mon.width - anchorRightDesk <= Math.Max(1, snapThresholdPx);
 
             if (snappedSide == Side.None)
             {
@@ -98,6 +99,7 @@ public class AvatarHideHandler : MonoBehaviour
             {
                 if (!WindowManager.Instance.GetWindowRect(unityHWND, out RectInt wr2)) { wasDragging = controller.isDragging; return; }
                 RectInt monNow = GetCurrentMonitorRect(cp);
+                if (monNow.width <= 0 || monNow.height <= 0) { wasDragging = controller.isDragging; return; }
 
                 int anchorDesk = GetAnchorDesktopX(snappedSide);
                 if (anchorDesk < 0) anchorDesk = wr2.x + Math.Max(1, wr2.width / 2);
@@ -118,6 +120,7 @@ public class AvatarHideHandler : MonoBehaviour
             {
                 if (!WindowManager.Instance.GetWindowRect(unityHWND, out RectInt wr)) return;
                 RectInt mon = GetMonitorFromWindow(unityHWND);
+                if (mon.width <= 0 || mon.height <= 0) { wasDragging = controller.isDragging; return; }
 
                 int anchorDesk = GetAnchorDesktopX(snappedSide);
                 if (anchorDesk < 0) anchorDesk = wr.x + Math.Max(1, wr.width / 2);

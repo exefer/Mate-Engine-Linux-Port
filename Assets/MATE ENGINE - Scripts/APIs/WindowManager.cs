@@ -47,6 +47,8 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
 
     public bool IsReady => _wayland != null || _display != IntPtr.Zero;
 
+    public bool IsWaylandLayer => _wayland != null;
+
     public IntPtr RootWindow => _rootWindow;
 
     public IntPtr UnityWindow => _unityWindow;
@@ -108,7 +110,15 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     {
         if (_mouseOver)
             UpdateCursorState();
-        if (_isDragging && _wayland == null)   // layer-shell drags are handled natively
+        if (_wayland != null)
+        {
+            // Unity can miss the pointer-up when the layer surface moves or resizes;
+            // the shim always sees the button release.
+            if (_isDragging && !_wayland.GetMouseButton(KeyCode.Mouse0))
+                StopDragging();
+            return;
+        }
+        if (_isDragging)
         {
             var currentMousePos = GetMousePosition();
             var delta = currentMousePos - _initialMousePos;
@@ -203,6 +213,11 @@ public class WindowManager : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     }
 
     public void OnPointerUp(PointerEventData eventData)
+    {
+        StopDragging();
+    }
+
+    private void StopDragging()
     {
         _isDragging = false;
         if (_wayland != null)

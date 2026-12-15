@@ -35,6 +35,7 @@ public class AvatarAnimatorController : MonoBehaviour
     private int idleState, danceState;
     private float dragLockTimer;
     private bool mouseHeld;
+    private bool waylandHeld;
     public bool isDragging, isDancing, isIdle;
 
     [Header("Character Mode")]
@@ -165,14 +166,19 @@ public class AvatarAnimatorController : MonoBehaviour
             if (isDancing) SetDancing(false);
             return;
         }
-        if (Input.GetMouseButtonDown(0))
+        bool wayland = WindowManager.Instance != null && WindowManager.Instance.IsWaylandLayer;
+        bool held = wayland ? WindowManager.Instance.GetMouseButton(KeyCode.Mouse0) : Input.GetMouseButton(0);
+        bool down = wayland ? (held && !waylandHeld) : Input.GetMouseButtonDown(0);
+        bool up = wayland ? (!held && waylandHeld) : Input.GetMouseButtonUp(0);
+        waylandHeld = held;
+        if (down)
         {
             SetDragging(true);
             mouseHeld = true;
             dragLockTimer = 0.30f;
             SetDancing(false);
         }
-        if (Input.GetMouseButtonUp(0)) mouseHeld = false;
+        if (up) mouseHeld = false;
         if (dragLockTimer > 0f)
         {
             dragLockTimer -= Time.deltaTime;
