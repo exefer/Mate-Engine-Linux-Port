@@ -98,13 +98,14 @@ public class WaylandLayerManager
     }
 
     /// <summary>
-    /// The avatar turns sideways while sitting on a window, so a narrow surface would
-    /// cut the pose off at the buffer edge. Keep the rendered surface at least square;
+    /// The avatar turns sideways while sitting on a window, so a square or narrow surface
+    /// cuts the pose off at the buffer edge. Keep the rendered surface at least 4:3;
     /// the camera keeps the same vertical framing, so the avatar does not change size.
     /// </summary>
     private static Vector2Int ExpandSurfaceSize(Vector2Int size)
     {
-        if (size.x < size.y) size.x = size.y;
+        int minWidth = (size.y * 4 + 2) / 3;
+        if (size.x < minWidth) size.x = minWidth;
         return size;
     }
 
