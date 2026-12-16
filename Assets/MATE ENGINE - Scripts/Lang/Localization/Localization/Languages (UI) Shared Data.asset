@@ -960,9 +960,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 78942992686161920
-    m_Key: 'FOOD_INFO
-
-'
+    m_Key: FOOD_INFO
     m_Metadata:
       m_Items: []
   - m_Id: 78943100634963968
