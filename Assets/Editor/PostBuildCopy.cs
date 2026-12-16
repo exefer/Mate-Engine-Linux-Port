@@ -29,16 +29,20 @@ public abstract class PostBuildCopy
             
             BuildLayerShellLibrary(buildDir);
 
-            scriptDestination = Path.Combine(buildDir, "..", "install.sh");
+            scriptDestination = Path.GetFullPath(Path.Combine(buildDir, "..", "install.sh"));
             
-            if (File.Exists(installerScript))
+            if (!File.Exists(installerScript))
             {
-                File.Copy(installerScript, scriptDestination, true);
-                Debug.Log("Copied install.sh outside the build folder.");
+                Debug.LogError("Looks like you forgot to put a extra but important script to install the game!");
+            }
+            else if (Path.GetFullPath(installerScript) == scriptDestination)
+            {
+                Debug.Log("install.sh already sits at the distribution root; nothing to copy.");
             }
             else
             {
-                Debug.LogError("Looks like you forgot to put a extra but important script to install the game!");
+                File.Copy(installerScript, scriptDestination, true);
+                Debug.Log("Copied install.sh outside the build folder.");
             }
         }
     }
